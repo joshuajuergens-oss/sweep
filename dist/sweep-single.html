@@ -209,6 +209,7 @@ header{padding-bottom:4px}
 .seat.off{opacity:.6}
 #netbar{display:none;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:500;text-align:center;color:var(--ink);max-width:100%}
 #netbar.show{display:flex}
+#table.solo #rule,#table.solo #log{display:none}
 #netbar b{color:var(--gold)}
 #netbar button{height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%}
 .code{font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}
@@ -833,6 +834,7 @@ function renderTable(view, ui) {
   $('rule').innerHTML = rule;
   $('netbar').innerHTML = ui.notice || '';
   $('netbar').classList.toggle('show', !!ui.notice);
+  $('table').classList.toggle('solo', !!ui.notice && !myTurn); // small screens: the notice takes the rule line's place
   $('log').innerHTML = view.log.map(l => `<div>${esc(eventText(view, l))}</div>`).join('');
   $('mysc').textContent = `${me.score} pts`;
   $('myct').textContent = `${cardsLeft(me)} cards left`;
@@ -1242,7 +1244,8 @@ function startApp({ storage, online = null }) {
   window.__test = {
     lv: null,
     step() { const t = tableOf(), s = t.state; t.stepBot(window.__test.lv ? window.__test.lv[s.turn] : (s.turn % 2 ? 'sharp' : 'easy')); return s.phase; },
-    count() { const s = tableOf().state; return s.pile.length + s.players.reduce((a, p) => a + cardsLeft(p), 0); },
+    // every dealt card: in the pile, with a player, or swept away
+    count() { const s = tableOf().state; return s.pile.length + s.players.reduce((a, p) => a + cardsLeft(p), 0) + s.gone.reduce((a, b) => a + b, 0); },
     next() { session.nextRound(); },
     S: () => (tableOf() ? tableOf().state : null),
     view: () => (session ? session.view() : null),

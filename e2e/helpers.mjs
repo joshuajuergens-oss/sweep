@@ -95,10 +95,66 @@ export async function layoutProblems(page) {
     const mine = box('mine'), table = box('table'), opp = box('opp');
     if (!(opp.top <= table.top && table.top < mine.top)) out.push('order is not: other players, pile, your cards');
     if (H - mine.bottom > 40) out.push(`your cards are not at the bottom (gap ${Math.round(H - mine.bottom)})`);
+    const tb = box('table');
+    for (const b of document.querySelectorAll('#netbar.show button, #netbar.show span, #seeall')) {
+      const r = b.getBoundingClientRect();
+      if (r.top < tb.top - 1 || r.bottom > tb.bottom + 1 || r.left < -1 || r.right > W + 1) out.push('"' + b.textContent.trim().slice(0, 30) + '" is cut off in the middle area');
+    }
     for (const c of document.querySelectorAll('#stacks .card, #pile .card.top')) {
       const r = c.getBoundingClientRect();
       if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push('a table card is off screen');
     }
     return out;
   });
+}
+
+// The devices the brief asks for. WebKit is the iPhone/iPad engine.
+export function deviceList(pw) {
+  const d = pw.devices;
+  return [
+    { name: 'iPhone 15 (webkit)', browser: 'webkit', options: d['iPhone 15'] },
+    { name: 'iPad Pro 11 (webkit)', browser: 'webkit', options: d['iPad Pro 11'] },
+    { name: 'iPad Pro 11 landscape (webkit)', browser: 'webkit', options: d['iPad Pro 11 landscape'] },
+    { name: 'Pixel 7 (chromium)', browser: 'chromium', options: d['Pixel 7'] },
+  ];
+}
+const browsers = {};
+export async function getBrowser(pw, kind, args = []) {
+  const key = kind + ' ' + args.join(' ');
+  if (!browsers[key]) browsers[key] = await pw[kind].launch(args.length ? { args } : {});
+  return browsers[key];
+}
+export async function closeBrowsers() { for (const k of Object.keys(browsers)) { await browsers[k].close(); delete browsers[k]; } }
+
+// Collect page errors so a test can assert there were none.
+export function watchErrors(page, list, label = '') {
+  page.on('pageerror', e => list.push(`${label} ${e}`));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fonts\.g|net::ERR/.test(m.text())) list.push(`${label} console: ${m.text()}`); });
+}
+
+// If it is this page's turn, play one move by really tapping the screen: tap the card, set the
+// count with the minus button, tap Play (or tap a face-down card, or Done). Returns the move or null.
+export async function domTurn(page, level = 'sharp') {
+  const turn = await page.evaluate(lv => {
+    const v = window.__test.view();
+    if (!v || v.phase !== 'play' || v.turn !== v.seat) return null;
+    if (document.getElementById('ov').classList.contains('show')) return null;
+    if (document.getElementById('play').textContent === 'Sending…') return null;
+    return { a: window.__test.suggest(lv), seq: v.seq };
+  }, level);
+  if (!turn) return null;
+  const a = turn.a;
+  const countOnButton = async () => { const m = /(\d+) ×/.exec(await page.locator('#play').textContent()); return m ? Number(m[1]) : 1; };
+  const setCount = async n => { for (let i = 0; i < 6 && (await countOnButton()) > n; i++) await page.locator('#minus').click(); };
+  if (a.type === 'flip') await page.locator(`#stacks [data-down="${a.index}"]`).click();
+  else if (a.type === 'add') {
+    if (a.count === 0) await page.locator('#hint').click(); // the button reads "Done" here
+    else { await setCount(a.count); await page.locator('#play').click(); }
+  } else {
+    await page.locator(`#stacks .card.up[data-r="${a.rank}"], #hand [data-r="${a.rank}"]`).first().click();
+    if (a.type === 'play') await setCount(a.count);
+    await page.locator('#play').click();
+  }
+  await page.waitForFunction(seq => { const v = window.__test.view(); return v && v.seq !== seq; }, turn.seq, { timeout: 10000 });
+  return a;
 }

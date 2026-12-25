@@ -198,6 +198,7 @@ header{padding-bottom:4px}
 .seat.off{opacity:.6}
 #netbar{display:none;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:500;text-align:center;color:var(--ink);max-width:100%}
 #netbar.show{display:flex}
+#table.solo #rule,#table.solo #log{display:none}
 #netbar b{color:var(--gold)}
 #netbar button{height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%}
 .code{font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}

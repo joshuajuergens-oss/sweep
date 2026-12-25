@@ -338,7 +338,8 @@ export function startApp({ storage, online = null }) {
   window.__test = {
     lv: null,
     step() { const t = tableOf(), s = t.state; t.stepBot(window.__test.lv ? window.__test.lv[s.turn] : (s.turn % 2 ? 'sharp' : 'easy')); return s.phase; },
-    count() { const s = tableOf().state; return s.pile.length + s.players.reduce((a, p) => a + cardsLeft(p), 0); },
+    // every dealt card: in the pile, with a player, or swept away
+    count() { const s = tableOf().state; return s.pile.length + s.players.reduce((a, p) => a + cardsLeft(p), 0) + s.gone.reduce((a, b) => a + b, 0); },
     next() { session.nextRound(); },
     S: () => (tableOf() ? tableOf().state : null),
     view: () => (session ? session.view() : null),

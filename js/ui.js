@@ -101,6 +101,7 @@ export function renderTable(view, ui) {
   $('rule').innerHTML = rule;
   $('netbar').innerHTML = ui.notice || '';
   $('netbar').classList.toggle('show', !!ui.notice);
+  $('table').classList.toggle('solo', !!ui.notice && !myTurn); // small screens: the notice takes the rule line's place
   $('log').innerHTML = view.log.map(l => `<div>${esc(eventText(view, l))}</div>`).join('');
   $('mysc').textContent = `${me.score} pts`;
   $('myct').textContent = `${cardsLeft(me)} cards left`;
