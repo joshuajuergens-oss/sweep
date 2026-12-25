@@ -176,14 +176,27 @@ table{font-size:18px}details{font-size:16px}
 .pilegrid .card,.lg .pilegrid .card{width:66px;height:92px}
 .gh .card{width:136px;height:190px;border-radius:18px}.gh .card .r{font-size:76px}.gh .card .s{font-size:48px}
 }
-/* iPad sideways: table on the left, your cards on the right */
+/* iPad sideways: your cards stay on the bottom; face-up cards sit beside your hand */
 @media (min-width:1000px) and (min-height:600px) and (orientation:landscape){
-#app{max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:22px}
-header,#opp{grid-column:1/-1}
-#table,.lg #table{grid-column:1;grid-row:3;justify-content:center}
-#mine,.lg #mine{grid-column:2;grid-row:3;min-height:0;display:flex}
-#hand,.lg #hand{flex:1 1 0;max-height:none;min-height:0;align-content:flex-start}
-#opp{padding-bottom:10px}
+#app{max-width:1500px}
+#opp{padding-bottom:6px}
+#mine,.lg #mine{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"r r" "s h" "a a";column-gap:22px;align-items:start}
+#mine .row1{grid-area:r}#stacks,.lg #stacks{grid-area:s;margin:0;padding-top:14px;align-self:center}
+#hand,.lg #hand{grid-area:h;max-height:250px;align-content:flex-start}
+#act,.lg #act{grid-area:a}.lg #hand{max-height:276px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:120px;height:168px}#pile .card.top .r,.lg #pile .card.top .r{font-size:68px}
+.lg #pile .card.top,.lg #pile .emptyp{width:130px;height:182px}.lg #pile .card.top .r{font-size:76px}
+#log{display:none}
+.seat .ct{display:none}.seat .lft{display:inline;margin-left:6px;font-weight:700;white-space:nowrap}.seat,.lg .seat{min-width:0;padding:7px 12px}
+#opp{gap:10px}
+}
+@media (min-width:1000px) and (min-height:600px) and (max-height:800px) and (orientation:landscape){
+.card,.lg .card,.lg #hand .card,.lg #stacks .card{width:64px;height:90px}.card .r,.lg .card .r,.lg #stacks .card .r{font-size:32px}.card .s,.lg .card .s,.lg #stacks .card .s{font-size:22px}
+.slot,.lg .slot{width:64px;height:100px}.slot.empty,.lg .slot.empty{height:90px}.slot .card.back,.lg .slot .card.back{top:10px}
+#hand,.lg #hand{max-height:212px;gap:14px 8px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:96px;height:134px}#pile .card.top .r,.lg #pile .card.top .r{font-size:56px}#pile .card.top .s,.lg #pile .card.top .s{font-size:34px}
+.mini,.lg .mini{width:24px;height:33px;font-size:14px}.seat .nm{font-size:16px}
+#act button,.lg #act button{height:54px}#mine,.lg #mine{padding:8px 14px 10px}#act{margin-top:8px}
 }
 </style>
 </head>
