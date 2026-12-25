@@ -72,7 +72,8 @@ export function toast() { const e = $('toast'); e.classList.add('show'); setTime
 
 // ---- the table ----
 // view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
-//   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line)}
+//   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line),
+//   solo: the notice replaces the rule line even on your own turn}
 export function renderTable(view, ui) {
   const me = view.players[view.seat], pile = view.pile, t = topRank(pile), rl = runLength(pile);
   const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy;
@@ -101,7 +102,8 @@ export function renderTable(view, ui) {
   $('rule').innerHTML = rule;
   $('netbar').innerHTML = ui.notice || '';
   $('netbar').classList.toggle('show', !!ui.notice);
-  $('table').classList.toggle('solo', !!ui.notice && !myTurn); // small screens: the notice takes the rule line's place
+  $('table').classList.toggle('note', !!ui.notice); // phones: the pile gets smaller to make room for the notice
+  $('table').classList.toggle('solo', !!ui.notice && (!myTurn || !!ui.solo)); // the notice takes the rule line's place
   $('log').innerHTML = view.log.map(l => `<div>${esc(eventText(view, l))}</div>`).join('');
   $('mysc').textContent = `${me.score} pts`;
   $('myct').textContent = `${cardsLeft(me)} cards left`;

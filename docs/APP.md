@@ -9,7 +9,7 @@ with Capacitor, and how to swap the online transport.
 
 | File | What it is | Depends on |
 | --- | --- | --- |
-| `js/engine.js` | The rules. Pure: no DOM, no timers, no network. The whole game is one JSON object (the seeded RNG state included). Actions are data: `{type:'play',rank,count}`, `{type:'flip',index}`, `{type:'add',count}`, `{type:'pickup',rank}`. `viewFor(state, seat)` is the only thing a player may see. | nothing |
+| `js/engine.js` | The rules. Pure: no DOM, no timers, no network. The whole game is one JSON object (the seeded RNG state included). A deal can also be driven by a list of numbers passed in (`entropy`): the online host passes `crypto.getRandomValues` numbers for every deal, so the deck cannot be worked out from a seed. Actions are data: `{type:'play',rank,count}`, `{type:'flip',index}`, `{type:'add',count}`, `{type:'pickup',rank}`. `viewFor(state, seat)` is the only thing a player may see. | nothing |
 | `js/bots.js` | Easy / Normal / Sharp / Expert. Takes a player **view**, returns an action. | engine |
 | `js/table.js` | Runs one game: applies actions, lets bots play their seats on a timer. | engine, bots |
 | `js/storage.js` | Everything kept on the device (options, saved game, past matches, online room, seat ticket). `createStorage(backend)` takes any object with `getItem/setItem/removeItem`. | engine |
@@ -70,7 +70,7 @@ repo *is* that folder.
 
 | Thing | On the website | In the app | Where |
 | --- | --- | --- | --- |
-| Service worker | registered in `js/main.js` | not needed (files are inside the app). `main.js` already only registers on http/https; Capacitor's `capacitor://` scheme skips it. | `js/main.js` |
+| Service worker | registered in `js/main.js` | not needed (files are inside the app). iOS serves the app from `capacitor://localhost`, Android from `https://localhost`, so a protocol check alone would still register it on Android; `main.js` therefore also checks `window.Capacitor.isNativePlatform()` and skips registration in any native shell. Leave `sw.js` out of `www/` if you like. | `js/main.js` |
 | Fonts | Rubik from Google Fonts | bundle the font files and a local `@font-face` so the first run works offline | `index.html`, `css/` |
 | PeerJS library | loaded from unpkg on first online use | copy `peerjs.min.js` into `www/js/vendor/` and point `PEERJS_URL` at it (store review dislikes remote code) | `js/net/peer.js` |
 | Share link | `https://<site>/?room=ABCD` | keep the https link and add it as a Universal Link / App Link so it opens the app; in the app call `@capacitor/share` instead of `navigator.share` | `js/online.js` (`shareLink`, `share`) |
@@ -173,6 +173,12 @@ client read only its own `toGuest/<guestId>` branch.
   checks everything). The host device does hold the full state; a host who
   opens devtools could look. Fine for family games; a public ranked game
   needs the dedicated server.
+- **Heartbeat.** Guests ping the host; the host drops a seat that has been
+  silent for `deadMs`. A ping from a connection the host no longer counts as
+  seated is answered with `not-joined` (never `pong`), which makes that guest
+  reconnect with its seat token; and a host that was itself asleep skips one
+  check so it does not drop everybody on waking. Both are covered in
+  `tests/room.test.mjs`; keep them when writing a new transport or server.
 - **Room codes** are 4 letters (about 280,000 codes). Anyone who guesses a
   code during the lobby can take an open seat; after the start nobody new
   gets in. Use longer codes (`CODE_LENGTH`) if the game is ever public.

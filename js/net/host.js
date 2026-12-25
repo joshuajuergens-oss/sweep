@@ -2,7 +2,7 @@
 // state exists. Guests send actions; the host checks every one with the engine
 // (the seat comes from the connection, never from the message) and then sends
 // each guest ONLY that guest's own view. Nothing else ever leaves this device.
-import { createMatch } from '../engine.js';
+import { createMatch, DEAL_ENTROPY } from '../engine.js';
 import { Table } from '../table.js';
 import { pickBotNames } from '../bots.js';
 import { makeRoomCode } from './transport.js';
@@ -15,6 +15,11 @@ export function randomToken() {
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(a);
   else for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
   return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+// Fresh, unguessable numbers for one deal (null where there is no crypto: the seeded generator is used).
+export function dealEntropy() {
+  if (typeof crypto === 'undefined' || !crypto.getRandomValues) return null;
+  return Array.from(crypto.getRandomValues(new Uint32Array(DEAL_ENTROPY)));
 }
 export const cleanName = (name, fallback) => String(name === undefined || name === null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 24) || fallback;
 
@@ -32,16 +37,18 @@ export function cleanAction(a) {
 export class HostRoom {
   // makeTransport(): a fresh transport. save(snapshot|null): keeps the room on this device.
   // saved: a snapshot from save() to bring a room back after a reload.
-  constructor({ makeTransport, name = 'Host', n = 4, level = 'expert', speed = 'normal', save, saved, onUpdate, timing, rng, botDelayMs = null, botBudgetMs }) {
+  constructor({ makeTransport, name = 'Host', n = 4, level = 'expert', speed = 'normal', save, saved, onUpdate, timing, rng, entropy, botDelayMs = null, botBudgetMs }) {
     this.makeTransport = makeTransport;
     this.save = save || (() => {});
     this.onUpdate = onUpdate || (() => {});
     this.timing = { ...NET_TIMING, ...timing };
     this.rng = rng || Math.random;
+    // Deals use crypto numbers; a test that passes its own rng gets repeatable deals instead.
+    this.entropy = entropy !== undefined ? entropy : (rng ? null : dealEntropy);
     this.botDelayMs = botDelayMs; this.botBudgetMs = botBudgetMs;
     this.transport = null; this.table = null; this.net = 'connecting'; this.closed = false; this.error = null;
     this.peers = new Map(); // peerId -> seat index
-    this.checkTimer = null; this.retryTimer = null; this.openTries = 0;
+    this.checkTimer = null; this.retryTimer = null; this.openTries = 0; this.lastCheck = 0;
     if (saved) {
       this.code = saved.code; this.n = saved.n; this.level = saved.level; this.speed = saved.speed; this.started = !!saved.started;
       this.resumed = true;
@@ -81,6 +88,7 @@ export class HostRoom {
     if (this.closed || this.transport !== t) { t.close(); return; }
     this.openTries = 0; this.net = 'online'; this.error = null; this.everOpen = true;
     clearInterval(this.checkTimer);
+    this.lastCheck = Date.now();
     this.checkTimer = setInterval(() => this.checkAlive(), this.timing.checkMs);
     this.persist(); this.onUpdate();
   }
@@ -125,6 +133,11 @@ export class HostRoom {
   }
   checkAlive() {
     const now = Date.now(); let changed = false;
+    // If this check is very late, the host device itself was asleep (screen lock, tab in the
+    // background): the guests' pings are still waiting to be read, so nobody is dropped this round.
+    const slept = this.lastCheck && now - this.lastCheck > this.timing.checkMs * 3;
+    this.lastCheck = now;
+    if (slept) { for (const i of this.peers.values()) this.seats[i].seen = now; return; }
     for (const [id, i] of this.peers) {
       if (now - this.seats[i].seen > this.timing.deadMs) { this.peers.delete(id); if (this.seats[i].peer === id) { this.dropSeat(i); changed = true; } }
     }
@@ -143,7 +156,10 @@ export class HostRoom {
     if (this.closed || !msg || typeof msg !== 'object') return;
     const known = this.peers.has(id), seat = known ? this.peers.get(id) : -1;
     if (known) this.seats[seat].seen = Date.now();
-    if (msg.t === 'ping') { this.send(id, { t: 'pong' }); return; }
+    // A ping from a connection the host no longer counts as seated (it was dropped by the heartbeat
+    // check) must NOT get a pong: the guest would think all is well and wait forever. "not-joined"
+    // makes it reconnect with its seat token.
+    if (msg.t === 'ping') { this.send(id, known ? { t: 'pong' } : { t: 'error', code: 'not-joined' }); return; }
     if (msg.t === 'hello') {
       const token = typeof msg.token === 'string' ? msg.token : null;
       const back = token ? this.seats.findIndex(s => s.kind === 'guest' && s.token === token) : -1;
@@ -174,6 +190,15 @@ export class HostRoom {
       }
       if (!res.ok) { this.send(id, { t: 'error', code: 'rejected', reason: res.error }); this.sendState(seat); }
     }
+  }
+
+  // Host frees a seat in the lobby (a guest who joined and then vanished, or the wrong person).
+  kick(i) {
+    const s = this.seats[i];
+    if (this.started || !s || s.kind !== 'guest') return;
+    if (s.peer) { this.send(s.peer, { t: 'bye', reason: 'removed' }); this.peers.delete(s.peer); }
+    Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false, auto: false, autoByDrop: false });
+    this.update();
   }
 
   // ---- what guests are told ----
@@ -209,7 +234,7 @@ export class HostRoom {
     if (this.table) this.table.stop();
     this.table = new Table({
       state, level: this.level, speed: this.speed, rng: this.rng, delayMs: this.botDelayMs, budgetMs: this.botBudgetMs,
-      auto: this.seats.map(s => s.kind === 'bot' || !!s.auto),
+      auto: this.seats.map(s => s.kind === 'bot' || !!s.auto), entropy: this.entropy,
       onChange: () => this.update(),
     });
     this.table.schedule();
@@ -218,7 +243,7 @@ export class HostRoom {
     const state = createMatch({
       players: this.seats.map(s => ({ name: s.name, bot: s.kind === 'bot' })),
       id: 'm' + Date.now() + '-' + randomToken().slice(0, 6),
-      seed: Math.floor(this.rng() * 4294967296),
+      seed: Math.floor(this.rng() * 4294967296), entropy: this.entropy ? this.entropy() : null,
     });
     this.makeTable(state);
     this.update();

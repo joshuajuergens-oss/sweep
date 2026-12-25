@@ -9,12 +9,13 @@ export const BOT_DELAY = { slow: 1300, normal: 750, fast: 300 };
 export class Table {
   // state: engine state. auto: array of booleans (true = a bot plays this seat).
   // onChange(): called after every change. timers: {set, clear} (swappable for tests).
-  constructor({ state, level = 'expert', speed = 'normal', auto, onChange, rng, delayMs = null, budgetMs, timers }) {
+  constructor({ state, level = 'expert', speed = 'normal', auto, onChange, rng, delayMs = null, budgetMs, timers, entropy = null }) {
     this.state = state; this.level = level; this.speed = speed;
     this.auto = auto ? auto.slice() : state.players.map(p => p.bot);
     this.onChange = onChange || (() => {});
     this.rng = rng || Math.random;
     this.delayMs = delayMs; this.budgetMs = budgetMs;
+    this.entropy = entropy; // optional () => numbers for the next deal (see engine.js)
     this.timers = timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
     this.timer = null; this.paused = false;
   }
@@ -26,7 +27,7 @@ export class Table {
     return res;
   }
   nextRound() {
-    const res = nextRound(this.state);
+    const res = nextRound(this.state, { entropy: this.entropy ? this.entropy() : null });
     if (res.ok) this.changed();
     return res;
   }

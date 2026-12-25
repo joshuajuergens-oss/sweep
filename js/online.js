@@ -36,7 +36,7 @@ export function createOnline({ storage }) {
     return {
       kind: 'host', room, canDeal: true,
       view: () => room.view(), act: a => room.act(a), nextRound: () => room.nextRound(),
-      again: () => room.again(), start: () => room.start(), setAuto: (i, on) => room.setAuto(i, on),
+      again: () => room.again(), start: () => room.start(), setAuto: (i, on) => room.setAuto(i, on), kick: i => room.kick(i),
       info: () => ({ code: room.code, isHost: true, mySeat: 0, room: room.roomInfo(), status: room.net, error: room.error, ready: !!room.everOpen || room.resumed, tries: 0 }),
       pause() {}, resume() {}, stop: () => room.halt(), leave: () => room.close(),
     };
@@ -63,6 +63,7 @@ export function createOnline({ storage }) {
     return null;
   }
 
+  // controls: 'game' = bot hand-over buttons, 'lobby' = Remove buttons (host only), false = none
   function seatRows(info, controls) {
     return `<table class="seats">${info.room.seats.map((s, i) => {
       const you = i === info.mySeat ? ' (you)' : '';
@@ -73,7 +74,8 @@ export function createOnline({ storage }) {
       else {
         if (!s.connected) { dot = ''; st = 'Away'; }
         if (s.auto) { dot = 'bot'; st = s.connected ? 'Bot is playing' : 'Away, bot is playing'; }
-        if (controls) btn = s.auto ? `<button data-auto="0" data-seat="${i}">Give seat back</button>` : `<button data-auto="1" data-seat="${i}">Let a bot play</button>`;
+        if (controls === 'lobby') btn = `<button data-kick="${i}" aria-label="Remove ${esc(s.name)}">Remove</button>`;
+        else if (controls) btn = s.auto ? `<button data-auto="0" data-seat="${i}">Give seat back</button>` : `<button data-auto="1" data-seat="${i}">Let a bot play</button>`;
       }
       const name = s.kind === 'open' ? '<span style="color:var(--dim)">Nobody yet</span>' : esc(s.name) + you;
       return `<tr class="${i === info.mySeat ? 'me' : ''}"><td><span class="dot ${dot}"></span>${name}</td><td class="st">${st}</td>${controls ? `<td class="n">${btn}</td>` : ''}</tr>`;
@@ -81,6 +83,17 @@ export function createOnline({ storage }) {
   }
   const shareRow = info => `<div class="share"><input class="txt" id="sharelink" readonly value="${esc(shareLink(info.code))}" aria-label="Link to this game"><button id="copylink">Copy link</button>${typeof navigator !== 'undefined' && navigator.share ? '<button id="sharebtn">Share</button>' : ''}</div>`;
   const offline = info => (info.isHost && info.status !== 'online' ? `<p class="warn">${info.error === 'code-taken' ? 'This game code is still busy from before. Trying again…' : 'Can\'t reach the online game service. Check your internet connection. Trying again…'}</p>` : '');
+
+  // The part of the lobby and of the Menu that changes while it is open (who is here, round, connection).
+  // Only this part is redrawn on updates, so buttons, the armed "tap again" and open sections stay put.
+  function liveHTML(where, info, view) {
+    if (where === 'lobby') {
+      const open = info.room.seats.filter(s => s.kind === 'open').length;
+      const bots = open ? `${open} open seat${open === 1 ? '' : 's'}: anyone not here at the start is a ${LEVEL_NAMES[info.room.level] || ''} bot.` : 'Every seat is taken.';
+      return `${offline(info)}${seatRows(info, info.isHost ? 'lobby' : false)}<p>${bots}</p>`;
+    }
+    return `<p>${view ? `Round ${view.round} of ${view.rounds}. ` : ''}${info.isHost ? 'You are the host: the game runs on this device, so keep it open.' : 'Online game.'}</p>${offline(info)}${seatRows(info, info.isHost ? 'game' : false)}`;
+  }
 
   function screenHTML(key, info) {
     const [kind, why] = key.split(':');
@@ -98,6 +111,7 @@ export function createOnline({ storage }) {
         full: ['That game is full', 'All the seats are taken. Ask the host to make a game with more seats.', false],
         started: ['Game already started', 'That game is already being played, so new players can\'t join it.', false],
         closed: ['Game closed', 'The host closed the game.', false],
+        removed: ['Removed from the game', 'The host took you out of this game before it started. You can join again with the code.', false],
         replaced: ['Opened somewhere else', 'Your seat in this game was opened in another tab or on another device.', false],
         network: ['Can\'t connect', 'Could not reach the online game service or the host. Check your internet connection and try again.', true],
       };
@@ -105,18 +119,15 @@ export function createOnline({ storage }) {
       return `<h2>${title}</h2><p>${text}</p>${again ? '<button class="big" id="retryjoin">Try again</button>' : ''}<button class="${again ? 'ghost' : 'big'}" id="endok">OK</button>`;
     }
     // lobby
-    const open = info.room.seats.filter(s => s.kind === 'open').length;
-    const bots = open ? `${open} open seat${open === 1 ? '' : 's'}: anyone not here at the start is a ${LEVEL_NAMES[info.room.level] || ''} bot.` : 'Every seat is taken.';
     return `<h2>Online game</h2><p>${info.isHost ? 'Tell the others this code, or send them the link.' : 'You\'re in! Waiting for the host to start the game.'}</p>
-    <div class="bigcode" id="roomcode">${esc(info.code)}</div>${info.isHost ? shareRow(info) : ''}${offline(info)}
-    ${seatRows(info, false)}<p>${bots}</p>
+    <div class="bigcode" id="roomcode">${esc(info.code)}</div>${info.isHost ? shareRow(info) : ''}<div id="live">${liveHTML('lobby', info)}</div>
     ${info.isHost ? '<button class="big" id="startgame">Start game</button><button class="ghost" id="leave">Close game</button>' : '<button class="ghost" id="leave">Leave game</button>'}`;
   }
 
   // The Menu screen during an online game.
   function roomHTML(info, view, opts) {
-    return `<h2>Game <span class="code">${esc(info.code)}</span></h2><p>${view ? `Round ${view.round} of ${view.rounds}. ` : ''}${info.isHost ? 'You are the host: the game runs on this device, so keep it open.' : 'Online game.'}</p>
-    ${info.isHost ? shareRow(info) : ''}${offline(info)}${seatRows(info, info.isHost)}
+    return `<h2>Game <span class="code">${esc(info.code)}</span></h2><div id="live">${liveHTML('room', info, view)}</div>
+    ${info.isHost ? shareRow(info) : ''}
     <button class="big" id="resume">Back to game</button>
     <label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
     <label>Card animations</label>${segHTML('anim', [['true', 'On'], ['false', 'Off']], opts.anim)}
@@ -135,5 +146,5 @@ export function createOnline({ storage }) {
     }
   }
 
-  return { host, join, screenKey, screenHTML, roomHTML, share, shareLink, cleanCode: cleanRoomCode };
+  return { host, join, screenKey, screenHTML, roomHTML, liveHTML, share, shareLink, cleanCode: cleanRoomCode };
 }

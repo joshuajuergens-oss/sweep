@@ -103,7 +103,7 @@ export function startApp({ storage, online = null }) {
   // ---- drawing ----
   function sessionUpdate() { ui.busy = false; clearTimeout(busyTimer); refresh(); }
   function seatExtras(view, info) {
-    const out = { roundLabel: '', seatTags: {}, notice: '' };
+    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false };
     if (!info || !info.room) return out;
     const seats = info.room.seats;
     out.roundLabel = `Round ${view.round}/${view.rounds} · ${info.code}`;
@@ -113,11 +113,13 @@ export function startApp({ storage, online = null }) {
       else if (!s.connected) out.seatTags[i] = { text: 'away', off: true };
     });
     const t = seats[view.turn], mine = seats[view.seat];
-    if (info.isHost && info.status !== 'online') out.notice = '<span class="warn">Can\'t reach the game service. Others can\'t join or reconnect until it is back. Trying again…</span>';
-    else if (mine && mine.auto) out.notice = 'A bot is playing for you right now. Ask the host to give your seat back.';
+    // Notices are kept to one short line (long names are shortened with …) so they always fit under the pile on a phone.
+    if (info.isHost && info.status !== 'online') out.notice = '<span class="warn" title="Others can\'t join or reconnect until the game service is back.">No connection: others can\'t rejoin. Retrying…</span>';
+    else if (mine && mine.auto) { out.notice = '<span>A bot is playing for you. Ask the host for your seat back.</span>'; out.solo = true; }
     else if (view.phase === 'play' && t && t.kind === 'guest' && !t.connected && !t.auto) {
-      out.notice = `<span>Waiting for <b>${esc(t.name)}</b> to reconnect…</span>` + (info.isHost ? `<button data-auto="1" data-seat="${view.turn}">Let a bot play for ${esc(t.name)}</button>` : '');
-    } else if (session.rejected && session.rejected()) out.notice = 'That move was not allowed. Try again.';
+      out.notice = `<span class="wt"><span>Waiting for</span><b>${esc(t.name)}</b><span>to reconnect…</span></span>` + (info.isHost ? `<button data-auto="1" data-seat="${view.turn}">Let a bot play for ${esc(t.name)}</button>` : '');
+      out.solo = true;
+    } else if (session.rejected && session.rejected()) out.notice = '<span>That move was not allowed. Try again.</span>';
     return out;
   }
   function refresh() {
@@ -160,8 +162,16 @@ export function startApp({ storage, online = null }) {
       ui.autoKey = key;
       if (key) { showAuto(key, view, info); ui.overlay = 'auto'; }
       else if (ui.overlay === 'auto') { hideBox(); ui.overlay = null; }
-    } else if (key && ui.overlay === 'auto' && key === 'lobby') showAuto(key, view, info);
-    if (ui.overlay === 'room' && info && info.room) showBox(online.roomHTML(info, view, opts));
+    } else if (key === 'lobby' && ui.overlay === 'auto') liveUpdate(online.liveHTML('lobby', info, view));
+    if (ui.overlay === 'room' && info && info.room) liveUpdate(online.liveHTML('room', info, view));
+  }
+  // The lobby and the online Menu stay open while the game goes on underneath. Redraw only their
+  // "live" part, and only when it really changed: a full redraw on every bot move would reset the
+  // armed leave button, close "How to play" and could swallow a tap.
+  function liveUpdate(html) {
+    const el = $('live');
+    if (!el || ui.live === html) return;
+    ui.live = html; el.innerHTML = html;
   }
   function showAuto(key, view, info) {
     const kind = key.split(':')[0];
@@ -175,7 +185,10 @@ export function startApp({ storage, online = null }) {
         (!info ? '<button class="big" id="again">Play again</button><button class="ghost" id="opts">Change settings</button>'
           : info.isHost ? '<button class="big" id="again">Play again</button><button class="ghost" id="leave">Close game</button>'
             : '<p>Waiting for the host to start a new match…</p><button class="ghost" id="leave">Leave game</button>'));
-    } else showBox(online.screenHTML(key, info));
+    } else {
+      showBox(online.screenHTML(key, info));
+      ui.live = kind === 'lobby' ? online.liveHTML('lobby', info, view) : null;
+    }
   }
   function openManual(kind, html) {
     if (session) session.pause();
@@ -217,7 +230,7 @@ export function startApp({ storage, online = null }) {
   }
   function showMenu() {
     const info = session && session.info();
-    if (info && info.room) openManual('room', online.roomHTML(info, session.view(), opts));
+    if (info && info.room) { openManual('room', online.roomHTML(info, session.view(), opts)); ui.live = online.liveHTML('room', info, session.view()); }
     else showSetup();
   }
 
@@ -301,6 +314,7 @@ export function startApp({ storage, online = null }) {
     }
     if (id === 'startgame' && session && session.start) return session.start();
     if (id === 'copylink' || id === 'sharebtn') { online.share(id === 'sharebtn', session.info().code, b); return; }
+    if (b.dataset.kick !== undefined && session && session.kick) return session.kick(+b.dataset.kick);
     if (b.dataset.auto !== undefined && session && session.setAuto) return session.setAuto(+b.dataset.seat, b.dataset.auto === '1');
     // the table
     const v = myTurnView();
@@ -349,6 +363,7 @@ export function startApp({ storage, online = null }) {
     setDelay(ms) { ui.botDelay = ms; const t = tableOf(); if (t) { t.delayMs = ms; t.budgetMs = 0; t.schedule(); } },
     topRank: () => { const v = session.view(); return v ? topRank(v.pile) : null; },
     session: () => session,
+    refresh: () => refresh(),
   };
 
   const hot = globalThis.claude && globalThis.claude.hot;

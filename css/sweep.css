@@ -200,7 +200,24 @@ header{padding-bottom:4px}
 #netbar.show{display:flex}
 #table.solo #rule,#table.solo #log{display:none}
 #netbar b{color:var(--gold)}
-#netbar button{height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%}
+#netbar{width:100%;flex:none}
+#netbar>span{max-width:100%}
+#netbar .wt{display:flex;justify-content:center;gap:.3em;white-space:nowrap}
+#netbar .wt span{flex:none}
+#netbar .wt b{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+#netbar button{flex:none;height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* phones: while a notice shows, the pile is drawn smaller so notice + button always fit above your cards */
+@media (max-width:743px),(max-height:599px){
+#table.note #pile{min-height:0;gap:10px}
+#table.note #pile .under{display:none}
+#table.note #pile .card.top,#table.note #pile .emptyp{width:50px;height:70px;border-radius:9px;border-width:2px;box-shadow:0 0 0 3px #f2c14e33,0 4px 10px #0006}
+#table.note #pile .card.top .r{font-size:26px}#table.note #pile .card.top .s{font-size:18px}
+#table.note #pile .emptyp{font-size:12px}
+#table.note #pile .pc{font-size:13px;line-height:1.25}
+#table.note #pile .seeall{margin-top:3px;height:30px;font-size:13px}
+#table.note #rule{font-size:15px;line-height:1.25}
+#table.note #log{display:none}
+}
 .code{font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}
 .bigcode{font-size:52px;font-weight:800;letter-spacing:.2em;color:var(--gold);text-align:center;line-height:1.1;margin:6px 0 2px;padding-left:.2em;user-select:text;-webkit-user-select:text}
 .share{display:flex;gap:8px;margin-top:8px}.share .txt{flex:1 1 0;font-size:14px;user-select:text;-webkit-user-select:text}
@@ -221,3 +238,17 @@ header{padding-bottom:4px}
 .txt.codein{font-size:26px}
 }
 header .rd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* very small phones (iPhone SE size): pile and notice sit side by side */
+@media (max-height:600px){
+#table.note{flex-direction:row;flex-wrap:wrap;align-content:center;gap:4px 10px}
+#table.note #rule{flex:1 0 100%;order:3}#table.note #netbar{line-height:1.25}#table.note #rule .sw{display:none}
+#table.note #pile{flex:none;gap:6px}
+#table.note #pile .card.top,#table.note #pile .emptyp{width:44px;height:62px}
+#table.note #pile .pc{line-height:1.15}
+#table.note #netbar{width:auto;flex:1 1 0;gap:4px}
+#table.note #netbar .wt{flex-wrap:wrap;gap:0 .3em;line-height:1.25}
+#table.note #netbar .wt b{max-width:100%}
+#table.note #netbar .wt span:last-child{display:none}
+#table.note #netbar button{height:38px}
+#table.note #netbar button{padding:0 8px}
+}

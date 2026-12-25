@@ -337,3 +337,28 @@ test('legalActions lists exactly the actions the engine accepts', () => {
     ok(s, s.turn, moves[Math.floor(rng() * moves.length)]);
   }
 });
+
+test('deal entropy: given numbers decide the deal (not the seed), the deal is still a fair full deal, and the engine stays repeatable', () => {
+  const players = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+  const ent = k => { const r = makeRng(k); return Array.from({ length: 261 }, () => Math.floor(r() * 4294967296)); };
+  const deal = s => JSON.stringify(s.players.map(p => [p.hand, p.down, p.up]));
+  const a = createMatch({ players, seed: 1, entropy: ent(1) }), b = createMatch({ players, seed: 2, entropy: ent(1) }), c = createMatch({ players, seed: 1, entropy: ent(2) });
+  assert.equal(deal(a), deal(b), 'same numbers, same deal, whatever the seed');
+  assert.notEqual(deal(a), deal(c));
+  assert.notEqual(deal(a), deal(createMatch({ players, seed: 1 })));
+  const e = ent(3); createMatch({ players, seed: 1, entropy: e });
+  assert.equal(e.length, 261, 'the caller\'s list is not used up');
+  for (const p of a.players) { assert.equal(p.hand.length, HAND); assert.equal(p.down.length, DOWN); assert.equal(p.up.length, UP); }
+  const all = a.players.flatMap(p => [...p.hand, ...p.down, ...p.up]);
+  const per = {}; for (const x of all) per[x.r + '/' + x.s] = (per[x.r + '/' + x.s] || 0) + 1;
+  assert.ok(Object.values(per).every(k => k <= 5), 'never more than five copies of a card (5 decks)');
+  assert.equal(JSON.stringify(a), JSON.stringify(JSON.parse(JSON.stringify(a))), 'still plain JSON, entropy is not stored');
+  assert.ok(!JSON.stringify(a).includes('entropy'));
+  // next round with entropy
+  a.phase = 'roundEnd'; b.phase = 'roundEnd';
+  assert.ok(nextRound(a, { entropy: ent(7) }).ok); assert.ok(nextRound(b, { entropy: ent(7) }).ok);
+  assert.equal(deal(a), deal(b)); assert.equal(a.round, 2);
+  // bad entropy is ignored, not trusted
+  assert.doesNotThrow(() => createMatch({ players, seed: 5, entropy: ['x', NaN, null] }));
+  assert.equal(deal(createMatch({ players, seed: 5, entropy: 'nope' })), deal(createMatch({ players, seed: 5 })));
+});

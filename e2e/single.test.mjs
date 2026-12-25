@@ -79,6 +79,14 @@ for (const dev of deviceList(pw)) {
       assert.equal(await page.evaluate(() => window.__test.count()), 5 * 19, 'no card is lost or invented');
     }
     assert.ok(kinds.has('play'));
+    // From here on the bots stand still unless a step below moves them, and if the round just ended the
+    // next one is dealt first: the round-end screen would cover the buttons tapped below (this made the
+    // test fail now and then in round 1 of this work).
+    await page.evaluate(() => window.__test.setDelay(1e9));
+    const dealIfOver = async () => {
+      if (await page.evaluate(() => window.__test.view().phase === 'roundEnd')) { await page.locator('#nextr').click(); await waitFor(async () => !(await overlayOpen(page)), 'the next deal'); }
+    };
+    await dealIfOver();
     await noProblems(page, 'mid-round');
 
     // large numbers (Aa): on, still fits, and off again
@@ -97,14 +105,16 @@ for (const dev of deviceList(pw)) {
       const n = await page.evaluate(() => window.__test.view().pile.length);
       assert.match(await overlayText(page), /The pile/);
       assert.equal(await page.locator('.pilegrid .card').count(), n);
-      const seq = await page.evaluate(() => window.__test.view().seq);
+      const seq = await page.evaluate(() => { window.__test.setDelay(40); return window.__test.view().seq; });
       await sleep(250);
       assert.equal(await page.evaluate(() => window.__test.view().seq), seq, 'bots pause while the pile is open');
+      await page.evaluate(() => window.__test.setDelay(1e9));
       await page.locator('#closepile').click();
       assert.equal(await overlayOpen(page), false);
     }
 
     // menu -> settings -> back to game; animations off sticks
+    await dealIfOver();
     await page.locator('#menu').click();
     await page.locator('[data-seg="anim"] [data-v="false"]').click();
     assert.equal(await page.locator('#pname').inputValue(), 'Tester');
@@ -122,15 +132,17 @@ for (const dev of deviceList(pw)) {
     assert.deepEqual(after, [JSON.parse(before)[0], 5, JSON.parse(before)[3].map(p => p.name)]);
 
     // finish the round: the score screen, then the next round
-    await page.evaluate(() => { window.__test.setDelay(40); let i = 0; while (window.__test.S().phase === 'play' && i++ < 5000) window.__test.step(); });
+    const scBefore = await page.evaluate(() => { window.__test.setDelay(1e9); const s = window.__test.S(); return s.phase === 'play' ? s.players.map(p => p.score) : null; });
+    const R = await page.evaluate(() => { let i = 0; while (window.__test.S().phase === 'play' && i++ < 5000) window.__test.step(); return window.__test.S().round; });
     await waitFor(() => overlayOpen(page), 'round-end screen');
     const end = await overlayText(page);
-    assert.match(end, /went out/); assert.match(end, /Round 1 of 10 done/); assert.match(end, /This round/);
+    assert.match(end, /went out/); assert.match(end, new RegExp(`Round ${R} of 10 done`)); assert.match(end, /This round/);
     const sc = await page.evaluate(() => window.__test.S().players.map(p => [p.score, p.last]));
-    assert.ok(sc.some(([, last]) => last === 0) && sc.every(([score, last]) => score === last));
+    assert.ok(sc.some(([, last]) => last === 0), 'the player who went out scores 0');
+    if (scBefore) assert.ok(sc.every(([score, last], i) => score === scBefore[i] + last), 'each total grows by this round\'s points');
     await page.locator('#nextr').click();
     assert.equal(await overlayOpen(page), false);
-    assert.match(await page.locator('#rd').textContent(), /Round 2 of 10/);
+    assert.match(await page.locator('#rd').textContent(), new RegExp(`Round ${R + 1} of 10`));
     assert.equal(await page.evaluate(() => window.__test.count()), 5 * 19);
     await noProblems(page, 'round 2');
 

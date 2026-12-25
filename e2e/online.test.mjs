@@ -132,8 +132,8 @@ for (const setup of SETUPS) {
     await tapSome(async () => (await phase()) !== 'play' || (await host.evaluate(() => window.__test.S().turn)) === 2);
     assert.equal(await phase(), 'play');
     await bob.close();
-    await waitFor(async () => /Waiting for Bob/.test(await host.locator('#netbar').innerText()), 'host to show Waiting for Bob');
-    await waitFor(async () => /Waiting for Bob/.test(await ann.locator('#netbar').innerText()), 'Ann to show Waiting for Bob');
+    await waitFor(async () => /Waiting for\s+Bob/.test(await host.locator('#netbar').innerText()), 'host to show Waiting for Bob');
+    await waitFor(async () => /Waiting for\s+Bob/.test(await ann.locator('#netbar').innerText()), 'Ann to show Waiting for Bob');
     assert.match(await host.locator('#opp').innerText(), /away/);
     assert.equal(await ann.locator('#netbar button').count(), 0, 'only the host gets the hand-over button');
     await host.screenshot({ path: path.join(shots, `online-${tag}-waiting.png`) });
@@ -288,4 +288,102 @@ test('online errors are clear: wrong code, room full, already started; leaving t
   assert.equal(await a.p.evaluate(() => localStorage.getItem('sweep-online-guest-v1')), null);
   assert.deepEqual(errors, []);
   for (const x of [H, lost.d, a.d, b.d, c.d, late.d]) await x.ctx.close();
+});
+
+test('lobby Remove, Menu stays put while the game moves, and a guest dropped by the heartbeat comes back (host on iPhone 15)', async () => {
+  const bridge = makeBridge(), errors = [];
+  const H = await device(bridge, errors, 'host', 'webkit', 'iPhone 15');
+  const host = await H.open(srv.base + '?transport=loopback');
+  await host.locator('#pname').fill('Hana');
+  await host.locator('[data-seg="mode"] [data-v="host"]').click();
+  await host.locator('[data-seg="n"] [data-v="4"]').click();
+  await host.locator('#hostgo').click();
+  await host.locator('#roomcode').waitFor();
+  const code = (await host.locator('#roomcode').textContent()).trim();
+  const guest = async (label, name, kind = 'webkit', dev = 'iPhone 15') => {
+    const d = await device(bridge, errors, label, kind, dev);
+    const p = await d.open(srv.base + '?transport=loopback&room=' + code);
+    await p.locator('#pname').fill(name);
+    await p.locator('#joingo').click();
+    return { d, p };
+  };
+  const mark = (page, sel) => page.evaluate(s => { document.querySelector(s).__mark = 1; }, sel);
+  const marked = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return !!e && e.__mark === 1; }, sel);
+
+  // ---- lobby: only the list of seats is redrawn when people come and go ----
+  const ann = await guest('ann', 'Ann', 'chromium', 'Pixel 7');
+  await waitFor(async () => /Ann/.test(await overlayText(host)), 'Ann in the lobby');
+  await mark(host, '#startgame'); await mark(host, '#copylink');
+  const bob = await guest('bob', 'Bob');
+  await waitFor(async () => /Bob/.test(await overlayText(host)), 'Bob in the lobby');
+  assert.ok(await marked(host, '#startgame') && await marked(host, '#copylink'), 'the lobby buttons were not rebuilt when Bob joined');
+  assert.equal(await ann.p.locator('[data-kick]').count(), 0, 'guests get no Remove buttons');
+  // Bob closes his tab without leaving: he shows as away and the host can free the seat
+  await bob.d.ctx.close();
+  await waitFor(async () => /Bob[\s\S]*Away/.test(await overlayText(host)), 'Bob to show as away in the lobby');
+  await host.screenshot({ path: path.join(shots, 'online-lobby-remove.png') });
+  await host.locator('[data-kick="2"]').click();
+  await waitFor(async () => /2 open seats/.test(await overlayText(host)) && !/Bob/.test(await overlayText(host)), 'Bob\'s seat to be free');
+  await waitFor(async () => /2 open seats/.test(await overlayText(ann.p)), 'Ann to see the free seat');
+  // removing someone who is still there tells them
+  const cy = await guest('cy', 'Cy');
+  await waitFor(async () => /Cy/.test(await overlayText(host)), 'Cy in the lobby');
+  await host.locator('[data-kick="2"]').click();
+  await waitFor(async () => /Removed from the game/.test(await overlayText(cy.p)), 'Cy to be told');
+  assert.equal(await cy.p.evaluate(() => localStorage.getItem('sweep-online-guest-v1')), null);
+  await cy.d.ctx.close();
+
+  // ---- the Menu during play: bots and players keep moving underneath, the Menu is not rebuilt ----
+  await host.locator('#startgame').click();
+  for (const p of [host, ann.p]) await p.locator('#hand .card').first().waitFor();
+  await host.evaluate(() => window.__test.setDelay(1e9));
+  const menuCheck = async (page, who) => {
+    await page.locator('#menu').click();
+    await page.locator('#box details summary').click();
+    await page.locator('#leave').click(); // first tap only arms it
+    assert.match(await page.locator('#leave').textContent(), /Tap again/);
+    await mark(page, '#leave'); await mark(page, '#resume'); await mark(page, '#live table');
+    const seq0 = (await view(page)).seq;
+    await host.evaluate(() => { for (let i = 0; i < 12 && window.__test.S().phase === 'play'; i++) window.__test.step(); });
+    await waitFor(async () => (await view(page)).seq > seq0, who + ' to get the moves');
+    await sleep(300);
+    assert.match(await page.locator('#leave').textContent(), /Tap again/, who + ': the leave button is still armed after the moves');
+    assert.ok(await marked(page, '#leave') && await marked(page, '#resume'), who + ': Menu buttons were not rebuilt');
+    assert.ok(await marked(page, '#live table'), who + ': even the seat list is left alone while nothing in it changed');
+    assert.equal(await page.evaluate(() => document.querySelector('#box details').open), true, who + ': How to play stays open');
+  };
+  await menuCheck(host, 'host');
+  // ...but it does update when something in it changes: the host hands Ann's seat to a bot and back
+  await host.locator('.seats button[data-seat="1"][data-auto="1"]').click();
+  await waitFor(async () => /Ann[\s\S]*Bot is playing/.test(await overlayText(host)), 'the Menu to show the bot in Ann\'s seat');
+  assert.match(await host.locator('#leave').textContent(), /Tap again/, 'still armed after the seat list changed');
+  await host.locator('.seats button[data-seat="1"][data-auto="0"]').click();
+  await waitFor(async () => /Ann[\s\S]*Online/.test(await overlayText(host)) && !/Bot is playing/.test(await overlayText(host)), 'Ann to have her seat back');
+  await host.locator('#resume').click();
+  if ((await host.evaluate(() => window.__test.S().phase)) === 'roundEnd') await host.locator('#nextr').click();
+  await waitFor(async () => !(await overlayOpen(ann.p)), 'Ann back at the table');
+  await menuCheck(ann.p, 'guest');
+  await ann.p.locator('#resume').click();
+  if ((await host.evaluate(() => window.__test.S().phase)) === 'roundEnd') await host.locator('#nextr').click();
+  await waitFor(async () => !(await overlayOpen(ann.p)) && !(await overlayOpen(host)), 'both at the table');
+
+  // ---- the host's heartbeat check drops Ann although her page is alive: she must notice and come back ----
+  const peerBefore = await host.evaluate(() => { const r = window.__test.session().room; const p = r.seats[1].peer; r.seats[1].seen = 0; r.checkAlive(); return p; });
+  assert.equal(await host.evaluate(() => window.__test.info().room.seats[1].connected), false, 'the host counts Ann as away');
+  await waitFor(async () => host.evaluate(p => { const s = window.__test.session().room.seats[1]; return s.connected && s.peer !== p; }, peerBefore), 'Ann to reconnect by herself', 15000);
+  await host.evaluate(() => { const s = window.__test.S(); if (s.phase === 'play') window.__test.step(); });
+  await waitFor(async () => (await view(ann.p)).seq === (await host.evaluate(() => window.__test.S().seq)) && (await info(ann.p)).status === 'online', 'Ann to be up to date again');
+  assert.equal(await overlayOpen(ann.p), false);
+  // and the game goes on: play until Ann has taken a turn by tapping
+  await host.evaluate(() => window.__test.setDelay(40));
+  let annMoves = 0;
+  for (let i = 0; i < 400 && annMoves < 1; i++) {
+    if ((await host.evaluate(() => window.__test.S().phase)) !== 'play') await host.locator('#nextr').click();
+    if (await domTurn(ann.p)) annMoves++;
+    else if (!(await domTurn(host))) await sleep(40);
+  }
+  assert.equal(annMoves, 1, 'Ann played a turn after being dropped and coming back');
+  checkInbox(bridge, 'ann', 1, 4);
+  assert.deepEqual(errors, []);
+  for (const x of [H, ann.d]) await x.ctx.close();
 });

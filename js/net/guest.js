@@ -12,7 +12,7 @@ export class GuestClient {
     this.onUpdate = onUpdate || (() => {});
     this.timing = { ...NET_TIMING, ...timing };
     this.status = 'connecting'; // connecting | online | reconnecting | ended
-    this.error = null;          // why it ended: no-room | full | started | closed | network | replaced
+    this.error = null;          // why it ended: no-room | full | started | closed | network | replaced | removed
     this.seat = null; this.room = null; this.viewData = null;
     this.rejected = null;       // last action the host refused (for a short message)
     this.lastSeq = null;
@@ -87,7 +87,7 @@ export class GuestClient {
       else if (msg.code === 'full' || msg.code === 'started') this.end(msg.code);
       else if (msg.code === 'not-joined') this.lost();
     } else if (msg.t === 'bye') {
-      this.end(msg.reason === 'replaced' ? 'replaced' : 'closed');
+      this.end(msg.reason === 'replaced' || msg.reason === 'removed' ? msg.reason : 'closed');
     }
   }
   act(action) {
@@ -101,7 +101,7 @@ export class GuestClient {
     this.status = 'ended'; this.error = code;
     if (this.transport) { this.transport.close(); this.transport = null; }
     // The seat is gone for good in these cases, so forget it.
-    if (code === 'closed' || code === 'started' || code === 'full' || code === 'no-room' || code === 'replaced') this.saveSession(null);
+    if (code === 'closed' || code === 'started' || code === 'full' || code === 'no-room' || code === 'replaced' || code === 'removed') this.saveSession(null);
     this.onUpdate();
   }
   leave() {

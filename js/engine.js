@@ -30,7 +30,14 @@ function nextRandom(state) {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const randomInt = (state, n) => Math.floor(nextRandom(state) * n);
+// `entropy` (optional): a list of 32-bit numbers to draw from instead of the seeded generator.
+// The online host passes fresh crypto.getRandomValues numbers for every deal, so a guest
+// cannot work the deck out from the cards they see (a 32-bit seed could be searched).
+const randomInt = (state, n, entropy) => (entropy && entropy.length
+  ? Math.floor(((entropy.pop() >>> 0) / 4294967296) * n)
+  : Math.floor(nextRandom(state) * n));
+const cleanEntropy = e => (Array.isArray(e) ? e.filter(x => typeof x === 'number' && Number.isFinite(x)) : null);
+export const DEAL_ENTROPY = 261; // numbers needed for one deal (260-card shuffle + who starts)
 // A stand-alone generator with the same algorithm, for bots and tests.
 export function makeRng(seed) {
   const box = { rng: hashSeed(seed) };
@@ -62,7 +69,7 @@ export const cardsLeft = player => handSize(player) + player.up.filter(Boolean).
 const cardPoints = player => [...player.hand, ...player.up, ...player.down].filter(Boolean).reduce((a, c) => a + points(c.r), 0);
 
 // ---- match and round set-up ----
-export function createMatch({ players, rounds = ROUNDS, seed, id = null } = {}) {
+export function createMatch({ players, rounds = ROUNDS, seed, id = null, entropy = null } = {}) {
   if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`Sweep needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players`);
   }
@@ -73,19 +80,20 @@ export function createMatch({ players, rounds = ROUNDS, seed, id = null } = {}) 
     pile: [], gone: new Array(14).fill(0), follow: null, log: [], last: null, seq: 0, history: [],
     rng: hashSeed(seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed),
   };
-  state.starter = randomInt(state, state.n);
-  startRound(state);
+  const ent = cleanEntropy(entropy);
+  state.starter = randomInt(state, state.n, ent);
+  startRound(state, ent);
   return state;
 }
-function freshDeck(state) {
+function freshDeck(state, entropy) {
   const d = [];
   for (let k = 0; k < DECKS; k++) for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s });
-  for (let i = d.length - 1; i > 0; i--) { const j = randomInt(state, i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+  for (let i = d.length - 1; i > 0; i--) { const j = randomInt(state, i + 1, entropy); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
 }
-function startRound(state) {
+function startRound(state, entropy) {
   state.round++;
-  const d = freshDeck(state); // the undealt rest of the deck is out of the game and never stored
+  const d = freshDeck(state, entropy); // the undealt rest of the deck is out of the game and never stored
   for (const p of state.players) { p.hand = d.splice(0, HAND); p.down = d.splice(0, DOWN); p.up = d.splice(0, UP); p.last = null; }
   state.pile = []; state.gone = new Array(14).fill(0);
   state.turn = (state.starter + state.round - 1) % state.n;
@@ -93,9 +101,9 @@ function startRound(state) {
   state.seq++; state.last = { seq: state.seq, t: 'deal' };
   state.log = [{ t: 'round', round: state.round, seat: state.turn }];
 }
-export function nextRound(state) {
+export function nextRound(state, { entropy = null } = {}) {
   if (state.phase !== 'roundEnd') return { ok: false, error: 'not-round-end' };
-  startRound(state);
+  startRound(state, cleanEntropy(entropy));
   return { ok: true };
 }
 

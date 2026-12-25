@@ -81,7 +81,9 @@ export function makeBridge() {
 
 // Layout checks used on every device: nothing sticks out of the screen and your cards are at the bottom.
 export async function layoutProblems(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // let a running card animation finish first: a card in flight is not where it will rest
+    if (document.getAnimations) await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})));
     const out = [], W = innerWidth, H = innerHeight, de = document.documentElement;
     if (de.scrollWidth > W + 1) out.push(`page is wider than the screen (${de.scrollWidth} > ${W})`);
     if (de.scrollHeight > H + 1) out.push(`page is taller than the screen (${de.scrollHeight} > ${H})`);
@@ -98,7 +100,21 @@ export async function layoutProblems(page) {
     const tb = box('table');
     for (const b of document.querySelectorAll('#netbar.show button, #netbar.show span, #seeall')) {
       const r = b.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue; // not shown on this screen size
       if (r.top < tb.top - 1 || r.bottom > tb.bottom + 1 || r.left < -1 || r.right > W + 1) out.push('"' + b.textContent.trim().slice(0, 30) + '" is cut off in the middle area');
+    }
+    // the pile's top card and the rule line are never clipped by the middle area
+    const vis = el => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    for (const el of [document.querySelector('#pile .card.top, #pile .emptyp'), document.getElementById('rule')]) {
+      if (!vis(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < tb.top - 1 || r.bottom > tb.bottom + 1) out.push((el.id === 'rule' ? 'the rule line' : 'the pile card') + ` is cut off (${Math.round(r.top)}..${Math.round(r.bottom)} in ${Math.round(tb.top)}..${Math.round(tb.bottom)})`);
+    }
+    // a button in the notice must really be tappable: nothing lies on top of it
+    for (const b of document.querySelectorAll('#netbar.show button')) {
+      const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit !== b && !b.contains(hit)) out.push('"' + b.textContent.trim().slice(0, 30) + '" is covered by something');
+      if (r.height < 36) out.push('the notice button is too small to tap');
     }
     for (const c of document.querySelectorAll('#stacks .card, #pile .card.top')) {
       const r = c.getBoundingClientRect();

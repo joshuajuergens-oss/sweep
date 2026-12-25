@@ -211,7 +211,24 @@ header{padding-bottom:4px}
 #netbar.show{display:flex}
 #table.solo #rule,#table.solo #log{display:none}
 #netbar b{color:var(--gold)}
-#netbar button{height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%}
+#netbar{width:100%;flex:none}
+#netbar>span{max-width:100%}
+#netbar .wt{display:flex;justify-content:center;gap:.3em;white-space:nowrap}
+#netbar .wt span{flex:none}
+#netbar .wt b{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+#netbar button{flex:none;height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* phones: while a notice shows, the pile is drawn smaller so notice + button always fit above your cards */
+@media (max-width:743px),(max-height:599px){
+#table.note #pile{min-height:0;gap:10px}
+#table.note #pile .under{display:none}
+#table.note #pile .card.top,#table.note #pile .emptyp{width:50px;height:70px;border-radius:9px;border-width:2px;box-shadow:0 0 0 3px #f2c14e33,0 4px 10px #0006}
+#table.note #pile .card.top .r{font-size:26px}#table.note #pile .card.top .s{font-size:18px}
+#table.note #pile .emptyp{font-size:12px}
+#table.note #pile .pc{font-size:13px;line-height:1.25}
+#table.note #pile .seeall{margin-top:3px;height:30px;font-size:13px}
+#table.note #rule{font-size:15px;line-height:1.25}
+#table.note #log{display:none}
+}
 .code{font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}
 .bigcode{font-size:52px;font-weight:800;letter-spacing:.2em;color:var(--gold);text-align:center;line-height:1.1;margin:6px 0 2px;padding-left:.2em;user-select:text;-webkit-user-select:text}
 .share{display:flex;gap:8px;margin-top:8px}.share .txt{flex:1 1 0;font-size:14px;user-select:text;-webkit-user-select:text}
@@ -232,6 +249,20 @@ header{padding-bottom:4px}
 .txt.codein{font-size:26px}
 }
 header .rd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* very small phones (iPhone SE size): pile and notice sit side by side */
+@media (max-height:600px){
+#table.note{flex-direction:row;flex-wrap:wrap;align-content:center;gap:4px 10px}
+#table.note #rule{flex:1 0 100%;order:3}#table.note #netbar{line-height:1.25}#table.note #rule .sw{display:none}
+#table.note #pile{flex:none;gap:6px}
+#table.note #pile .card.top,#table.note #pile .emptyp{width:44px;height:62px}
+#table.note #pile .pc{line-height:1.15}
+#table.note #netbar{width:auto;flex:1 1 0;gap:4px}
+#table.note #netbar .wt{flex-wrap:wrap;gap:0 .3em;line-height:1.25}
+#table.note #netbar .wt b{max-width:100%}
+#table.note #netbar .wt span:last-child{display:none}
+#table.note #netbar button{height:38px}
+#table.note #netbar button{padding:0 8px}
+}
 </style>
 </head>
 <body>
@@ -290,7 +321,14 @@ function nextRandom(state) {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const randomInt = (state, n) => Math.floor(nextRandom(state) * n);
+// `entropy` (optional): a list of 32-bit numbers to draw from instead of the seeded generator.
+// The online host passes fresh crypto.getRandomValues numbers for every deal, so a guest
+// cannot work the deck out from the cards they see (a 32-bit seed could be searched).
+const randomInt = (state, n, entropy) => (entropy && entropy.length
+  ? Math.floor(((entropy.pop() >>> 0) / 4294967296) * n)
+  : Math.floor(nextRandom(state) * n));
+const cleanEntropy = e => (Array.isArray(e) ? e.filter(x => typeof x === 'number' && Number.isFinite(x)) : null);
+const DEAL_ENTROPY = 261; // numbers needed for one deal (260-card shuffle + who starts)
 // A stand-alone generator with the same algorithm, for bots and tests.
 function makeRng(seed) {
   const box = { rng: hashSeed(seed) };
@@ -322,7 +360,7 @@ const cardsLeft = player => handSize(player) + player.up.filter(Boolean).length 
 const cardPoints = player => [...player.hand, ...player.up, ...player.down].filter(Boolean).reduce((a, c) => a + points(c.r), 0);
 
 // ---- match and round set-up ----
-function createMatch({ players, rounds = ROUNDS, seed, id = null } = {}) {
+function createMatch({ players, rounds = ROUNDS, seed, id = null, entropy = null } = {}) {
   if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`Sweep needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players`);
   }
@@ -333,19 +371,20 @@ function createMatch({ players, rounds = ROUNDS, seed, id = null } = {}) {
     pile: [], gone: new Array(14).fill(0), follow: null, log: [], last: null, seq: 0, history: [],
     rng: hashSeed(seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed),
   };
-  state.starter = randomInt(state, state.n);
-  startRound(state);
+  const ent = cleanEntropy(entropy);
+  state.starter = randomInt(state, state.n, ent);
+  startRound(state, ent);
   return state;
 }
-function freshDeck(state) {
+function freshDeck(state, entropy) {
   const d = [];
   for (let k = 0; k < DECKS; k++) for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s });
-  for (let i = d.length - 1; i > 0; i--) { const j = randomInt(state, i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+  for (let i = d.length - 1; i > 0; i--) { const j = randomInt(state, i + 1, entropy); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
 }
-function startRound(state) {
+function startRound(state, entropy) {
   state.round++;
-  const d = freshDeck(state); // the undealt rest of the deck is out of the game and never stored
+  const d = freshDeck(state, entropy); // the undealt rest of the deck is out of the game and never stored
   for (const p of state.players) { p.hand = d.splice(0, HAND); p.down = d.splice(0, DOWN); p.up = d.splice(0, UP); p.last = null; }
   state.pile = []; state.gone = new Array(14).fill(0);
   state.turn = (state.starter + state.round - 1) % state.n;
@@ -353,9 +392,9 @@ function startRound(state) {
   state.seq++; state.last = { seq: state.seq, t: 'deal' };
   state.log = [{ t: 'round', round: state.round, seat: state.turn }];
 }
-function nextRound(state) {
+function nextRound(state, { entropy = null } = {}) {
   if (state.phase !== 'roundEnd') return { ok: false, error: 'not-round-end' };
-  startRound(state);
+  startRound(state, cleanEntropy(entropy));
   return { ok: true };
 }
 
@@ -682,12 +721,13 @@ const BOT_DELAY = { slow: 1300, normal: 750, fast: 300 };
 class Table {
   // state: engine state. auto: array of booleans (true = a bot plays this seat).
   // onChange(): called after every change. timers: {set, clear} (swappable for tests).
-  constructor({ state, level = 'expert', speed = 'normal', auto, onChange, rng, delayMs = null, budgetMs, timers }) {
+  constructor({ state, level = 'expert', speed = 'normal', auto, onChange, rng, delayMs = null, budgetMs, timers, entropy = null }) {
     this.state = state; this.level = level; this.speed = speed;
     this.auto = auto ? auto.slice() : state.players.map(p => p.bot);
     this.onChange = onChange || (() => {});
     this.rng = rng || Math.random;
     this.delayMs = delayMs; this.budgetMs = budgetMs;
+    this.entropy = entropy; // optional () => numbers for the next deal (see engine.js)
     this.timers = timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
     this.timer = null; this.paused = false;
   }
@@ -699,7 +739,7 @@ class Table {
     return res;
   }
   nextRound() {
-    const res = nextRound(this.state);
+    const res = nextRound(this.state, { entropy: this.entropy ? this.entropy() : null });
     if (res.ok) this.changed();
     return res;
   }
@@ -805,7 +845,8 @@ function toast() { const e = $('toast'); e.classList.add('show'); setTimeout(() 
 
 // ---- the table ----
 // view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
-//   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line)}
+//   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line),
+//   solo: the notice replaces the rule line even on your own turn}
 function renderTable(view, ui) {
   const me = view.players[view.seat], pile = view.pile, t = topRank(pile), rl = runLength(pile);
   const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy;
@@ -834,7 +875,8 @@ function renderTable(view, ui) {
   $('rule').innerHTML = rule;
   $('netbar').innerHTML = ui.notice || '';
   $('netbar').classList.toggle('show', !!ui.notice);
-  $('table').classList.toggle('solo', !!ui.notice && !myTurn); // small screens: the notice takes the rule line's place
+  $('table').classList.toggle('note', !!ui.notice); // phones: the pile gets smaller to make room for the notice
+  $('table').classList.toggle('solo', !!ui.notice && (!myTurn || !!ui.solo)); // the notice takes the rule line's place
   $('log').innerHTML = view.log.map(l => `<div>${esc(eventText(view, l))}</div>`).join('');
   $('mysc').textContent = `${me.score} pts`;
   $('myct').textContent = `${cardsLeft(me)} cards left`;
@@ -1009,7 +1051,7 @@ function startApp({ storage, online = null }) {
   // ---- drawing ----
   function sessionUpdate() { ui.busy = false; clearTimeout(busyTimer); refresh(); }
   function seatExtras(view, info) {
-    const out = { roundLabel: '', seatTags: {}, notice: '' };
+    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false };
     if (!info || !info.room) return out;
     const seats = info.room.seats;
     out.roundLabel = `Round ${view.round}/${view.rounds} · ${info.code}`;
@@ -1019,11 +1061,13 @@ function startApp({ storage, online = null }) {
       else if (!s.connected) out.seatTags[i] = { text: 'away', off: true };
     });
     const t = seats[view.turn], mine = seats[view.seat];
-    if (info.isHost && info.status !== 'online') out.notice = '<span class="warn">Can\'t reach the game service. Others can\'t join or reconnect until it is back. Trying again…</span>';
-    else if (mine && mine.auto) out.notice = 'A bot is playing for you right now. Ask the host to give your seat back.';
+    // Notices are kept to one short line (long names are shortened with …) so they always fit under the pile on a phone.
+    if (info.isHost && info.status !== 'online') out.notice = '<span class="warn" title="Others can\'t join or reconnect until the game service is back.">No connection: others can\'t rejoin. Retrying…</span>';
+    else if (mine && mine.auto) { out.notice = '<span>A bot is playing for you. Ask the host for your seat back.</span>'; out.solo = true; }
     else if (view.phase === 'play' && t && t.kind === 'guest' && !t.connected && !t.auto) {
-      out.notice = `<span>Waiting for <b>${esc(t.name)}</b> to reconnect…</span>` + (info.isHost ? `<button data-auto="1" data-seat="${view.turn}">Let a bot play for ${esc(t.name)}</button>` : '');
-    } else if (session.rejected && session.rejected()) out.notice = 'That move was not allowed. Try again.';
+      out.notice = `<span class="wt"><span>Waiting for</span><b>${esc(t.name)}</b><span>to reconnect…</span></span>` + (info.isHost ? `<button data-auto="1" data-seat="${view.turn}">Let a bot play for ${esc(t.name)}</button>` : '');
+      out.solo = true;
+    } else if (session.rejected && session.rejected()) out.notice = '<span>That move was not allowed. Try again.</span>';
     return out;
   }
   function refresh() {
@@ -1066,8 +1110,16 @@ function startApp({ storage, online = null }) {
       ui.autoKey = key;
       if (key) { showAuto(key, view, info); ui.overlay = 'auto'; }
       else if (ui.overlay === 'auto') { hideBox(); ui.overlay = null; }
-    } else if (key && ui.overlay === 'auto' && key === 'lobby') showAuto(key, view, info);
-    if (ui.overlay === 'room' && info && info.room) showBox(online.roomHTML(info, view, opts));
+    } else if (key === 'lobby' && ui.overlay === 'auto') liveUpdate(online.liveHTML('lobby', info, view));
+    if (ui.overlay === 'room' && info && info.room) liveUpdate(online.liveHTML('room', info, view));
+  }
+  // The lobby and the online Menu stay open while the game goes on underneath. Redraw only their
+  // "live" part, and only when it really changed: a full redraw on every bot move would reset the
+  // armed leave button, close "How to play" and could swallow a tap.
+  function liveUpdate(html) {
+    const el = $('live');
+    if (!el || ui.live === html) return;
+    ui.live = html; el.innerHTML = html;
   }
   function showAuto(key, view, info) {
     const kind = key.split(':')[0];
@@ -1081,7 +1133,10 @@ function startApp({ storage, online = null }) {
         (!info ? '<button class="big" id="again">Play again</button><button class="ghost" id="opts">Change settings</button>'
           : info.isHost ? '<button class="big" id="again">Play again</button><button class="ghost" id="leave">Close game</button>'
             : '<p>Waiting for the host to start a new match…</p><button class="ghost" id="leave">Leave game</button>'));
-    } else showBox(online.screenHTML(key, info));
+    } else {
+      showBox(online.screenHTML(key, info));
+      ui.live = kind === 'lobby' ? online.liveHTML('lobby', info, view) : null;
+    }
   }
   function openManual(kind, html) {
     if (session) session.pause();
@@ -1123,7 +1178,7 @@ function startApp({ storage, online = null }) {
   }
   function showMenu() {
     const info = session && session.info();
-    if (info && info.room) openManual('room', online.roomHTML(info, session.view(), opts));
+    if (info && info.room) { openManual('room', online.roomHTML(info, session.view(), opts)); ui.live = online.liveHTML('room', info, session.view()); }
     else showSetup();
   }
 
@@ -1207,6 +1262,7 @@ function startApp({ storage, online = null }) {
     }
     if (id === 'startgame' && session && session.start) return session.start();
     if (id === 'copylink' || id === 'sharebtn') { online.share(id === 'sharebtn', session.info().code, b); return; }
+    if (b.dataset.kick !== undefined && session && session.kick) return session.kick(+b.dataset.kick);
     if (b.dataset.auto !== undefined && session && session.setAuto) return session.setAuto(+b.dataset.seat, b.dataset.auto === '1');
     // the table
     const v = myTurnView();
@@ -1255,6 +1311,7 @@ function startApp({ storage, online = null }) {
     setDelay(ms) { ui.botDelay = ms; const t = tableOf(); if (t) { t.delayMs = ms; t.budgetMs = 0; t.schedule(); } },
     topRank: () => { const v = session.view(); return v ? topRank(v.pile) : null; },
     session: () => session,
+    refresh: () => refresh(),
   };
 
   const hot = globalThis.claude && globalThis.claude.hot;

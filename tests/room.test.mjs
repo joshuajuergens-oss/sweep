@@ -405,3 +405,82 @@ test('the same seat opened twice: the newer connection wins, the older is told',
   assert.equal(ann.error, 'replaced'); assert.equal(twin.seat, 1);
   w.stop();
 });
+
+test('a guest dropped by the host heartbeat while still alive is told, reconnects by itself and gets the game again', async t => {
+  const w = world(t, { n: 3 });
+  const host = w.makeHost(); await host.open();
+  const ann = w.makeGuest('Ann', host.code);
+  await until(() => ann.status === 'online');
+  host.start();
+  await until(() => ann.view() && ann.view().seq === host.table.state.seq, 'Ann to have the deal');
+  // The host decides Ann is gone (her pings were late), although her connection is still open.
+  const oldPeer = host.seats[1].peer;
+  host.seats[1].seen = 0; host.checkAlive();
+  assert.equal(host.seats[1].connected, false); assert.equal(host.peers.has(oldPeer), false);
+  // Her next ping is answered with "not-joined", never with a pong...
+  await until(() => w.wire.some(x => x.msg.t === 'error' && x.msg.code === 'not-joined'), 'the host to answer the ping with not-joined');
+  // ...so she reconnects with her token and is back in the same seat, with the current state.
+  await until(() => host.seats[1].connected && host.seats[1].peer !== oldPeer && ann.status === 'online', 'Ann to be seated again');
+  assert.equal(ann.seat, 1);
+  await playRound(host, [ann]);
+  assert.notEqual(host.table.state.phase, 'play', 'the round finished: nobody was left waiting');
+  await until(() => ann.view().seq === host.table.state.seq, 'Ann to be up to date (the last state is still on its way when the round ends)');
+  assert.equal(ann.status, 'online');
+  w.stop();
+});
+
+test('a host that was asleep (late heartbeat check) does not drop anyone in that check', async t => {
+  const w = world(t, { n: 3 });
+  const host = w.makeHost(); await host.open();
+  const ann = w.makeGuest('Ann', host.code);
+  await until(() => ann.status === 'online');
+  host.seats[1].seen = Date.now() - 100000; host.lastCheck = Date.now() - 100000; // the host's own timer did not run for a long time
+  host.checkAlive();
+  assert.equal(host.seats[1].connected, true, 'not dropped right after waking up');
+  host.seats[1].seen = 0; host.checkAlive(); // a normal check with a truly silent guest still drops
+  assert.equal(host.seats[1].connected, false);
+  w.stop();
+});
+
+test('lobby: the host can remove a guest (also one who vanished); the seat opens and the guest is told', async t => {
+  const w = world(t, { n: 3 });
+  const host = w.makeHost(); await host.open();
+  const ann = w.makeGuest('Ann', host.code), bob = w.makeGuest('Bob', host.code);
+  await until(() => ann.status === 'online' && bob.status === 'online');
+  const bobSeat = bob.seat;
+  bob.halt(); // Bob closes his tab without saying goodbye
+  await until(() => !host.seats[bobSeat].connected, 'Bob to show as away');
+  assert.equal(host.roomInfo().seats[bobSeat].kind, 'guest');
+  host.kick(bobSeat);
+  assert.deepEqual(host.roomInfo().seats[bobSeat], { name: '', kind: 'open', connected: false, auto: false });
+  const cy = w.makeGuest('Cy', host.code);
+  await until(() => cy.status === 'online');
+  assert.equal(cy.seat, bobSeat, 'the freed seat can be taken');
+  // Bob's old ticket no longer works for that seat
+  const ghost = w.makeGuest('Bob', host.code, w.sessions.Bob.token);
+  await until(() => ghost.status === 'ended'); assert.equal(ghost.error, 'full');
+  // removing someone who is connected tells them
+  host.kick(ann.seat);
+  await until(() => ann.status === 'ended');
+  assert.equal(ann.error, 'removed'); assert.equal(w.sessions.Ann, null);
+  host.kick(0); assert.equal(host.seats[0].kind, 'host', 'the host seat cannot be removed');
+  host.start(); host.kick(cy.seat);
+  assert.equal(host.seats[cy.seat].kind, 'guest', 'no removing once the game runs (use the bot hand-over)');
+  w.stop();
+});
+
+test('online deals use fresh crypto numbers, not the 32-bit seed', async t => {
+  const hub = new LoopbackHub();
+  const mk = () => new HostRoom({ makeTransport: () => hub.makeTransport(), n: 3, timing: FAST, botDelayMs: 1e9 });
+  const a = mk(), b = mk();
+  t.after(() => { a.halt(); b.halt(); });
+  assert.equal(typeof a.entropy, 'function');
+  const e = a.entropy();
+  assert.equal(e.length, 261); assert.ok(e.every(x => Number.isInteger(x) && x >= 0 && x < 4294967296));
+  // same seed, different deal: the deck does not follow from the seed
+  a.rng = () => 0.5; b.rng = () => 0.5;
+  a.start(); b.start();
+  assert.equal(a.table.state.rng, b.table.state.rng);
+  assert.notEqual(JSON.stringify(a.table.state.players.map(p => [p.hand, p.down, p.up])), JSON.stringify(b.table.state.players.map(p => [p.hand, p.down, p.up])));
+  assert.equal(typeof a.table.entropy, 'function', 'later rounds too');
+});
