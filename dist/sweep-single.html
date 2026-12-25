@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sweep card game</title>
+<meta name="claude:search" content="A playable shedding card game for one person against computer bots, built for phones. Play cards of the same or lower rank onto the pile, sweep it with a 10 or four of a kind, and use face-up and face-down table cards. Ten-round matches scored by the points left in your cards, lowest total wins. Green felt card table look, similar to Palace or Shithead.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<meta name="description" content="Sweep: a five-deck shedding card game. Play against computer bots.">
+<style>
+:root{color-scheme:dark;--felt:#0d5236;--felt2:#083a26;--rim:#3b2414;--ink:#f3f1e8;--dim:#a9c4b5;--gold:#f2c14e;--red:#d8342c;--card:#fbfaf6;--cink:#16181d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 35%,var(--felt) 0%,var(--felt2) 75%,#052417 100%);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{height:100%;display:flex;flex-direction:column;max-width:720px;margin:0 auto;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:10px;padding-bottom:6px}
+header h1{font-size:20px;font-weight:800;margin:0;letter-spacing:.2px}
+header .rd{color:var(--dim);font-size:14px;flex:1}
+.ib{min-width:44px;height:40px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff12;padding:0 12px;font-size:15px}
+#opp{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none}
+#opp::-webkit-scrollbar{display:none}
+.seat{flex:none;min-width:98px;border-radius:14px;background:#00000038;border:2px solid transparent;padding:6px 9px;font-size:13px;line-height:1.3}
+.seat.on{border-color:var(--gold);background:#f2c14e1c}
+.seat .nm{font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:6px}
+.seat .sc{color:var(--gold);font-weight:700}
+.seat .ct{color:var(--dim)}
+.seat .ups{display:flex;gap:3px;margin-top:3px;align-items:center}.seat .lft{display:none}
+.mini{width:20px;height:27px;border-radius:4px;background:var(--card);color:var(--cink);font-size:11px;font-weight:800;display:grid;place-items:center}
+.mini.red{color:var(--red)}.mini.back{background:repeating-linear-gradient(45deg,#7a1f2b 0 3px,#93303b 3px 6px);border:1px solid #fff6}
+.mini.gone{background:none;border:1px dashed #ffffff30}
+#table{flex:1 1 0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:6px;min-height:0;position:relative}
+#pile{display:flex;align-items:center;justify-content:center;gap:12px;min-height:128px}
+#pile .under{display:flex;flex-direction:column-reverse;gap:0}
+#pile .card.small{width:34px;height:24px;flex-direction:row;gap:2px;border-radius:5px;opacity:.6;box-shadow:none;margin-top:-2px}
+#pile .card.small .r{font-size:13px}#pile .card.small .s{font-size:11px}
+#pile .card.top{width:84px;height:118px;border-radius:12px;border:3px solid var(--gold);box-shadow:0 0 0 4px #f2c14e33,0 8px 20px #0006}
+#pile .card.top .r{font-size:44px}#pile .card.top .s{font-size:30px}
+#pile .pc{font-size:13px;color:var(--dim);line-height:1.35}
+.seeall{margin-top:6px;height:36px;padding:0 12px;border-radius:10px;border:1px solid #ffffff40;background:#ffffff14;font-size:14px;font-weight:700;color:var(--ink)}
+.pilegrid{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
+.pilegrid .card.ptop{border-color:var(--gold);box-shadow:0 0 0 3px #f2c14e66}
+.lg .seeall{font-size:17px;height:42px}.lg .pilegrid .card{width:58px;height:84px}
+#pile .emptyp{width:84px;height:118px;border:2px dashed #ffffff40;border-radius:12px;display:grid;place-items:center;color:var(--dim);font-size:14px}
+.card.high{opacity:.55}.card.sel{opacity:1}
+#act .go.pk{background:#e8664f;color:#fff}
+#rule{font-size:15px;font-weight:500;text-align:center;min-height:21px}
+#rule b{color:var(--gold)}
+#log{font-size:13px;color:var(--dim);text-align:center;min-height:36px;max-width:100%;line-height:1.35}
+#log div:first-child{color:var(--ink)}
+#toast{position:absolute;top:30%;left:50%;transform:translate(-50%,-50%) scale(.6);font-size:44px;font-weight:800;color:var(--gold);text-shadow:0 3px 0 #0007;opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.card{width:54px;height:76px;border-radius:8px;background:var(--card);color:var(--cink);box-shadow:0 2px 0 #0003,0 4px 10px #0004;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;border:2px solid transparent;transition:transform .12s}
+.card .r{font-size:24px;line-height:1}
+.card .s{font-size:18px;line-height:1.1}
+.card.red{color:var(--red)}
+.card.ten{background:linear-gradient(160deg,#fff7dc,#f7e3a2)}
+.card .cn{position:absolute;top:-8px;right:-8px;background:var(--gold);color:#2b1d00;border-radius:11px;min-width:22px;height:22px;font-size:13px;display:grid;place-items:center;padding:0 5px}
+.card.back{background:repeating-linear-gradient(45deg,#7a1f2b 0 5px,#93303b 5px 10px);border-color:#fff8}
+.card.dim{opacity:.45}
+.card.sel{transform:translateY(-8px);border-color:var(--gold);box-shadow:0 0 0 3px #f2c14e66,0 6px 14px #0006}
+.card.glow{border-color:var(--gold);box-shadow:0 0 0 3px #f2c14e88,0 4px 10px #0004}
+.card.hint{outline:3px dashed #7fe3ff;outline-offset:3px}
+.slot{width:54px;height:86px;position:relative;border-radius:8px}
+.slot .card{position:absolute}
+.slot .card.back{top:10px}
+.slot .card.up{top:0}
+.slot.empty{border:1px dashed #ffffff30;height:76px;margin-top:10px}
+#mine{flex:none;display:flex;flex-direction:column;background:#00000030;border-radius:18px;padding:8px 10px 10px;border:2px solid transparent}
+#mine.on{border-color:var(--gold)}
+#mine .row1{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--dim);margin-bottom:6px}
+#mine .row1 b{color:var(--ink)}
+#stacks{display:flex;gap:10px;justify-content:center;margin-bottom:6px}
+#hand{display:flex;flex-wrap:wrap;gap:12px 8px;justify-content:center;padding-top:10px;max-height:32vh;overflow-y:auto}
+#act{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#act button{flex:1 1 30%;height:48px;border-radius:14px;border:0;font-weight:700;font-size:16px;background:#ffffff1a}
+#act .go{background:var(--gold);color:#2b1d00;flex-basis:44%}
+#act button:disabled{opacity:.35}
+.step{display:flex;align-items:center;gap:6px}
+#ov{position:fixed;inset:0;background:#031a10e6;display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#ov.show{display:flex}
+.box{background:#0e4a31;border:1px solid #ffffff22;border-radius:20px;padding:20px;width:min(440px,100%);max-height:100%;overflow-y:auto;box-shadow:0 20px 50px #0008}
+.box h2{margin:0 0 4px;font-size:30px;line-height:1.05}
+.box p{color:var(--dim);margin:6px 0 14px;font-size:15px}
+.txt{width:100%;height:46px;border-radius:12px;border:1px solid #ffffff30;background:#00000030;color:var(--ink);font:16px Rubik,system-ui,sans-serif;padding:0 12px}
+.box label{display:block;font-weight:700;margin:14px 0 6px;font-size:15px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;height:44px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff10;font-size:15px}
+.seg button.on{background:var(--gold);color:#2b1d00;border-color:var(--gold);font-weight:700}
+.big{width:100%;height:52px;border:0;border-radius:14px;background:var(--gold);color:#2b1d00;font-weight:800;font-size:18px;margin-top:18px}
+.ghost{width:100%;height:46px;border-radius:14px;border:1px solid #ffffff30;background:none;margin-top:8px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+td,th{padding:7px 4px;text-align:left;border-bottom:1px solid #ffffff1a}
+th{color:var(--dim);font-weight:500;font-size:13px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.me td{color:var(--gold);font-weight:700}
+details{margin-top:12px;font-size:14px;color:var(--dim)}
+details summary{cursor:pointer;color:var(--ink);font-weight:700;min-height:32px}
+details li{margin:4px 0}
+:focus-visible{outline:3px solid #7fe3ff;outline-offset:2px}
+/* large numbers */
+.ib.on{background:var(--gold);color:#2b1d00;border-color:var(--gold);font-weight:800}
+.lg header .rd{font-size:18px;color:var(--ink)}
+.lg .seat{min-width:132px;font-size:16px;padding:8px 10px}
+.lg .seat .nm{font-size:18px}
+.lg .seat .sc{font-size:22px}
+.lg .seat .ct{color:var(--ink)}
+.lg .mini{width:28px;height:38px;font-size:17px;border-radius:5px}
+.lg #rule{font-size:19px}
+.lg #log{display:none}
+.lg #pile{min-height:0}.lg #pile .emptyp{width:92px;height:128px}
+.lg #pile .card.top{width:92px;height:128px}
+.lg #pile .card.top .r{font-size:56px}.lg #pile .card.top .s{font-size:36px}
+.lg #pile .pc{font-size:17px;color:var(--ink)}
+.lg #pile .card.small{width:44px;height:30px}.lg #pile .card.small .r{font-size:17px}
+.lg .card{width:58px;height:84px}
+.lg .card .r{font-size:34px}
+.lg .card .s{font-size:20px}
+.lg .card .cn{min-width:30px;height:30px;font-size:18px;border-radius:15px;top:-11px;right:-11px}
+.lg .slot{width:58px;height:94px}.lg .slot.empty{height:84px}
+.lg #mine .row1{font-size:18px;color:var(--ink)}
+.lg #act button{font-size:19px;height:54px}
+.lg #hand{gap:16px 6px;padding:14px 10px 4px;max-height:36vh}
+.lg #stacks{margin-bottom:0}
+.lg #table{flex:none;overflow:visible;padding:2px 0 6px}
+.lg #mine{flex:1 1 0;min-height:0}
+.lg #hand{flex:1 1 0;max-height:none;min-height:0}
+.lg #opp{padding-bottom:4px}
+.lg #pile .card.top{width:78px;height:108px}.lg #pile .card.top .r{font-size:48px}.lg #pile .card.top .s{font-size:28px}.lg #pile .emptyp{width:78px;height:108px}
+.lg #stacks .card{width:52px;height:74px}.lg #stacks .card .r{font-size:30px}.lg #stacks .card .s{font-size:17px}
+.lg .slot{width:52px;height:82px}.lg .slot .card.back{top:8px}.lg .slot.empty{height:74px;margin-top:8px}
+.lg #mine .row1{margin-bottom:2px}.lg #hand{padding-top:12px}
+.lg #hand .card{width:56px;height:74px}.lg #hand{gap:12px 6px}.lg #act{margin-top:6px}.lg .seat .ups{margin-top:2px}.lg #rule{font-size:18px;line-height:1.25}
+.lg .sw{display:none}.lg .seat .ct{display:none}.lg .seat .lft{display:inline;margin-left:6px;font-size:16px;font-weight:700;white-space:nowrap}.lg .seat{min-width:0}
+.lg #pile .card.top{width:72px;height:100px}.lg #pile .emptyp{width:72px;height:100px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.gh{position:fixed;z-index:8;pointer-events:none}.gh .card{width:84px;height:118px;border-radius:12px}.gh .card .r{font-size:44px}.gh .card .s{font-size:30px}
+@media (max-height:700px){.card{width:48px;height:68px}.card .r{font-size:21px}.slot{width:48px;height:78px}.slot.empty{height:68px}#pile .card.top{width:72px;height:100px}#log{display:none}#hand{max-height:22vh}#pile{min-height:104px}#pile .emptyp{width:72px;height:100px}}
+
+/* iPad / tablet */
+@media (min-width:744px) and (min-height:600px){
+#app{max-width:1100px;padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right))}
+header{padding-bottom:10px}header h1{font-size:28px}header .rd{font-size:18px}
+.ib{height:48px;min-width:56px;font-size:18px;border-radius:14px}
+#opp{flex-wrap:wrap;justify-content:center;overflow:visible;gap:12px;padding-bottom:12px}
+.seat,.lg .seat{min-width:150px;font-size:16px;padding:9px 13px;border-radius:16px}
+.seat .nm{font-size:18px}.lg .seat .nm{font-size:20px}.seat .sc{font-size:19px}.lg .seat .sc{font-size:24px}
+.mini,.lg .mini{width:28px;height:39px;font-size:16px;border-radius:5px}.seat .ups{gap:4px;margin-top:5px}
+.card,.lg .card,.lg #hand .card,.lg #stacks .card{width:74px;height:104px;border-radius:11px}
+.card .r,.lg .card .r,.lg #stacks .card .r{font-size:36px}.card .s,.lg .card .s,.lg #stacks .card .s{font-size:25px}
+.lg .card,.lg #hand .card,.lg #stacks .card{width:84px;height:118px}.lg .card .r,.lg #stacks .card .r{font-size:46px}.lg .card .s,.lg #stacks .card .s{font-size:28px}
+.card .cn,.lg .card .cn{min-width:30px;height:30px;font-size:17px;border-radius:15px;top:-11px;right:-11px}
+.card.sel{transform:translateY(-12px)}
+.slot{width:74px;height:116px}.slot .card.back{top:12px}.slot.empty{height:104px;margin-top:12px}
+.lg .slot{width:84px;height:130px}.lg .slot .card.back{top:12px}.lg .slot.empty{height:118px;margin-top:12px}
+#pile{min-height:0;gap:20px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:136px;height:190px;border-radius:18px}
+#pile .card.top .r,.lg #pile .card.top .r{font-size:76px}#pile .card.top .s,.lg #pile .card.top .s{font-size:48px}
+.lg #pile .card.top,.lg #pile .emptyp{width:150px;height:210px}.lg #pile .card.top .r{font-size:88px}
+#pile .emptyp{font-size:18px}
+#pile .card.small,.lg #pile .card.small{width:50px;height:34px}#pile .card.small .r,.lg #pile .card.small .r{font-size:18px}#pile .card.small .s{font-size:14px}
+#pile .pc{font-size:17px}.lg #pile .pc{font-size:20px}
+.seeall,.lg .seeall{height:46px;font-size:17px;padding:0 16px;border-radius:12px}
+#rule{font-size:20px}.lg #rule{font-size:23px}
+#log{display:block;font-size:16px}.lg #log{display:none}
+#table,.lg #table{flex:1 1 0;overflow:hidden;padding:4px 0;gap:10px}
+#mine,.lg #mine{flex:none;padding:12px 16px 14px;border-radius:22px}
+#mine .row1{font-size:18px}.lg #mine .row1{font-size:21px}
+#stacks,.lg #stacks{gap:16px;margin-bottom:8px}
+#hand,.lg #hand{flex:none;gap:18px 10px;padding-top:14px;max-height:34vh}
+#act,.lg #act{gap:12px;margin-top:14px}
+#act button,.lg #act button{height:60px;font-size:20px;border-radius:16px}
+.box{width:min(560px,100%);padding:28px}.box h2{font-size:36px}.box p,.box label,.seg button,.ghost,.txt{font-size:18px}
+.seg button{height:52px}.big{height:60px;font-size:21px}.ghost{height:52px}.txt{height:52px}
+table{font-size:18px}details{font-size:16px}
+.pilegrid .card,.lg .pilegrid .card{width:66px;height:92px}
+.gh .card{width:136px;height:190px;border-radius:18px}.gh .card .r{font-size:76px}.gh .card .s{font-size:48px}
+}
+/* iPad sideways: same order as upright (pile, then your face-up cards, then your hand at the bottom), just more compact */
+@media (min-width:1000px) and (min-height:600px) and (orientation:landscape){
+#app{max-width:1500px}
+#opp{gap:10px;padding-bottom:6px}
+#log{display:none}
+.seat .ct{display:none}.seat .lft{display:inline;margin-left:6px;font-weight:700;white-space:nowrap}.seat,.lg .seat{min-width:0;padding:6px 12px}
+.mini,.lg .mini{width:24px;height:33px;font-size:14px}.seat .nm{font-size:16px}
+.card,.lg #hand .card,.lg #stacks .card{width:64px;height:90px}.card .r,.lg #stacks .card .r{font-size:32px}.card .s,.lg #stacks .card .s{font-size:22px}
+.lg .card,.lg #hand .card,.lg #stacks .card{width:72px;height:100px}.lg .card .r,.lg #stacks .card .r{font-size:40px}.lg .card .s,.lg #stacks .card .s{font-size:24px}
+.slot{width:64px;height:100px}.slot.empty{height:90px}.slot .card.back{top:10px}
+.lg .slot{width:72px;height:110px}.lg .slot.empty{height:100px}.lg .slot .card.back{top:10px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:100px;height:140px}#pile .card.top .r,.lg #pile .card.top .r{font-size:58px}#pile .card.top .s,.lg #pile .card.top .s{font-size:36px}
+#table,.lg #table{gap:6px;padding:0}
+#mine,.lg #mine{padding:6px 14px 10px}#mine .row1{margin-bottom:0}
+#stacks,.lg #stacks{margin-bottom:0}
+#hand,.lg #hand{max-height:210px;gap:14px 8px;padding-top:12px}.lg #hand{max-height:230px}
+#act,.lg #act{margin-top:8px}#act button,.lg #act button{height:54px}
+}
+@media (min-width:1000px) and (min-height:600px) and (max-height:800px) and (orientation:landscape){
+.card,.lg .card,.lg #hand .card,.lg #stacks .card{width:58px;height:80px}.card .r,.lg .card .r,.lg #stacks .card .r{font-size:30px}.card .s,.lg .card .s,.lg #stacks .card .s{font-size:20px}
+.slot,.lg .slot{width:58px;height:88px}.slot.empty,.lg .slot.empty{height:80px}.slot .card.back,.lg .slot .card.back{top:8px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:86px;height:120px}#pile .card.top .r,.lg #pile .card.top .r{font-size:50px}
+#hand,.lg #hand{gap:12px 8px;padding-top:10px;max-height:186px}#act button,.lg #act button{height:50px}
+header{padding-bottom:4px}
+}
+
+/* online play */
+.seat .tg{font-style:normal;font-weight:500;font-size:11px;color:var(--dim);border:1px solid #ffffff30;border-radius:6px;padding:0 4px;margin-left:5px;white-space:nowrap;vertical-align:1px}
+.seat .tg.off{color:#ffb4a8;border-color:#ffb4a866}
+.seat.off{opacity:.6}
+#netbar{display:none;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:500;text-align:center;color:var(--ink);max-width:100%}
+#netbar.show{display:flex}
+#netbar b{color:var(--gold)}
+#netbar button{height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%}
+.code{font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}
+.bigcode{font-size:52px;font-weight:800;letter-spacing:.2em;color:var(--gold);text-align:center;line-height:1.1;margin:6px 0 2px;padding-left:.2em;user-select:text;-webkit-user-select:text}
+.share{display:flex;gap:8px;margin-top:8px}.share .txt{flex:1 1 0;font-size:14px;user-select:text;-webkit-user-select:text}
+.share button{flex:none;height:46px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff14;padding:0 14px;font-weight:700;font-size:15px}
+.txt.codein{text-transform:uppercase;letter-spacing:.3em;font-weight:800;font-size:22px;text-align:center}
+.seats td{vertical-align:middle}
+.seats .st{color:var(--dim);font-size:13px;white-space:nowrap}
+.seats .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8f86;margin-right:7px}
+.seats .dot.on{background:#5fe08f}.seats .dot.bot{background:var(--gold)}.seats .dot.open{background:none;border:1px dashed #ffffff60}
+.seats button{height:36px;border-radius:10px;border:1px solid #ffffff40;background:#ffffff14;font-size:13px;font-weight:700;padding:0 10px;white-space:nowrap}
+.warn{color:#ffd0c8!important;font-weight:500}
+.seg.wrap button{height:auto;min-height:44px;padding:6px 4px;line-height:1.2}
+@media (min-width:744px) and (min-height:600px){
+.seat .tg{font-size:13px}
+#netbar{font-size:18px}#netbar button{height:46px;font-size:17px}
+.bigcode{font-size:68px}.share .txt{font-size:16px}.share button{height:52px;font-size:17px}
+.seats .st{font-size:15px}.seats button{height:42px;font-size:15px}
+.txt.codein{font-size:26px}
+}
+header .rd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>Sweep</h1><span class="rd" id="rd"></span><button class="ib" id="bigbtn" aria-label="Large numbers" aria-pressed="false">Aa</button><button class="ib" id="menu" aria-label="Menu">Menu</button></header>
+  <div id="opp"></div>
+  <div id="table"><div id="pile"></div><div id="rule"></div><div id="netbar"></div><div id="log"></div><div id="toast">Sweep!</div></div>
+  <div id="mine">
+    <div class="row1"><span><b>You</b> · <span id="mysc"></span></span><span id="myct"></span></div>
+    <div id="stacks"></div>
+    <div id="hand"></div>
+    <div id="act">
+      <button id="minus" aria-label="One fewer">−</button>
+      <button class="go" id="play" disabled>Select a card</button>
+      <button id="plus" aria-label="One more">+</button>
+      <button id="hint">Hint</button>
+    </div>
+  </div>
+</div>
+<div id="ov"><div class="box" id="box"></div></div>
+
+<script>
+(() => {
+"use strict";
+{
+// ---- js/engine.js ----
+// Sweep rules engine.
+// Pure: no DOM, no timers, no network, no globals. The whole game is one plain
+// JSON-serializable object ("state"). Actions are data:
+//   {type:'play',   rank, count}   play `count` cards of one rank (face-up cards first, then hand)
+//   {type:'flip',   index}         flip the face-down card in slot `index` (blind)
+//   {type:'add',    count}         after a flip that could go down: add 0..max matching cards
+//   {type:'pickup', rank}          put down a too-high card and take the pile (still your turn)
+// applyAction(state, seat, action) validates and applies one action in place.
+// viewFor(state, seat) is the only thing a player (or bot) is ever allowed to see.
+
+const ENGINE_VERSION = 2;
+const DECKS = 5, HAND = 11, DOWN = 4, UP = 4, ROUNDS = 10, MIN_PLAYERS = 3, MAX_PLAYERS = 10;
+
+const RANK_NAMES = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+const rankName = r => RANK_NAMES[r] || String(r);
+const points = r => (r === 10 ? 20 : r > 10 ? 10 : r);
+
+// ---- seeded random numbers (mulberry32); the generator state lives in state.rng ----
+function hashSeed(seed) {
+  if (typeof seed === 'number' && Number.isFinite(seed)) return seed | 0;
+  const s = String(seed);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h | 0;
+}
+function nextRandom(state) {
+  state.rng = (state.rng + 0x6D2B79F5) | 0;
+  let t = state.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const randomInt = (state, n) => Math.floor(nextRandom(state) * n);
+// A stand-alone generator with the same algorithm, for bots and tests.
+function makeRng(seed) {
+  const box = { rng: hashSeed(seed) };
+  return () => nextRandom(box);
+}
+
+// ---- helpers that work on a full state player AND on a view player ----
+const topRank = pile => (pile.length ? pile[pile.length - 1].r : null);
+function runLength(pile) {
+  const t = topRank(pile);
+  let k = 0;
+  for (let i = pile.length - 1; i >= 0 && pile[i].r === t; i--) k++;
+  return k;
+}
+const isLegal = (pile, r) => r === 10 || topRank(pile) === null || r <= topRank(pile);
+// How many cards of rank r may go down at once when you hold `have` of them.
+const capFor = (pile, r, have) => Math.min(have, r === 10 ? have : r === topRank(pile) ? 4 - runLength(pile) : 4);
+// Rank counts of the cards a player can choose to play: hand + face-up. (Needs player.hand.)
+function poolOf(player) {
+  const c = {};
+  for (const x of player.hand) c[x.r] = (c[x.r] || 0) + 1;
+  for (const x of player.up) if (x) c[x.r] = (c[x.r] || 0) + 1;
+  return c;
+}
+// Slots whose face-down card can be flipped (the face-up card above it is gone).
+const openDowns = player => player.down.map((x, i) => (x && !player.up[i] ? i : -1)).filter(i => i >= 0);
+const handSize = player => (player.hand ? player.hand.length : player.handCount);
+const cardsLeft = player => handSize(player) + player.up.filter(Boolean).length + player.down.filter(Boolean).length;
+const cardPoints = player => [...player.hand, ...player.up, ...player.down].filter(Boolean).reduce((a, c) => a + points(c.r), 0);
+
+// ---- match and round set-up ----
+function createMatch({ players, rounds = ROUNDS, seed, id = null } = {}) {
+  if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
+    throw new Error(`Sweep needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players`);
+  }
+  const state = {
+    v: ENGINE_VERSION, id, n: players.length, rounds, round: 0, starter: 0, turn: 0,
+    phase: 'play', winner: null,
+    players: players.map(p => ({ name: String(p.name), bot: !!p.bot, score: 0, last: null, hand: [], down: [], up: [] })),
+    pile: [], gone: new Array(14).fill(0), follow: null, log: [], last: null, seq: 0, history: [],
+    rng: hashSeed(seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed),
+  };
+  state.starter = randomInt(state, state.n);
+  startRound(state);
+  return state;
+}
+function freshDeck(state) {
+  const d = [];
+  for (let k = 0; k < DECKS; k++) for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s });
+  for (let i = d.length - 1; i > 0; i--) { const j = randomInt(state, i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+  return d;
+}
+function startRound(state) {
+  state.round++;
+  const d = freshDeck(state); // the undealt rest of the deck is out of the game and never stored
+  for (const p of state.players) { p.hand = d.splice(0, HAND); p.down = d.splice(0, DOWN); p.up = d.splice(0, UP); p.last = null; }
+  state.pile = []; state.gone = new Array(14).fill(0);
+  state.turn = (state.starter + state.round - 1) % state.n;
+  state.follow = null; state.phase = 'play'; state.winner = null;
+  state.seq++; state.last = { seq: state.seq, t: 'deal' };
+  state.log = [{ t: 'round', round: state.round, seat: state.turn }];
+}
+function nextRound(state) {
+  if (state.phase !== 'roundEnd') return { ok: false, error: 'not-round-end' };
+  startRound(state);
+  return { ok: true };
+}
+
+// ---- actions ----
+const say = (state, ev) => { state.log.unshift(ev); state.log = state.log.slice(0, 2); };
+const isInt = x => Number.isInteger(x);
+const fail = error => ({ ok: false, error });
+
+function takeCards(player, r, k) {
+  const cards = [];
+  for (let i = 0; i < UP && cards.length < k; i++) if (player.up[i] && player.up[i].r === r) { cards.push(player.up[i]); player.up[i] = null; }
+  for (let i = player.hand.length - 1; i >= 0 && cards.length < k; i--) if (player.hand[i].r === r) cards.push(player.hand.splice(i, 1)[0]);
+  return cards;
+}
+// state.seq counts applied actions; state.last describes the newest move for animations (its seq says which action it belongs to).
+function setLast(state, last) { state.last = { seq: state.seq + 1, ...last }; }
+
+function endRound(state, w) {
+  for (const p of state.players) { p.last = cardPoints(p); p.score += p.last; }
+  state.history.push({ winner: w, pts: state.players.map(p => p.last) });
+  state.winner = w;
+  state.phase = state.round >= state.rounds ? 'matchEnd' : 'roundEnd';
+  say(state, { t: 'out', seat: w });
+}
+// Called after cards of rank r went on the pile: k cards this turn, on a pile whose top was `prev` with a run of `run`.
+function afterPlay(state, seat, r, k, prev, run) {
+  const swept = r === 10 || (r === prev && run + k >= 4) || (r !== prev && k >= 4);
+  const out = cardsLeft(state.players[seat]) === 0;
+  setLast(state, swept ? { t: 'sweep', seat, cards: state.pile.slice(-4).map(c => ({ r: c.r, s: c.s })), out } : { t: 'play', seat });
+  if (swept) for (const c of state.pile) state.gone[c.r]++;
+  if (out) { if (swept) state.pile = []; endRound(state, seat); return; }
+  if (swept) { state.pile = []; say(state, { t: 'sweep', seat, ten: r === 10 }); }
+  else state.turn = (state.turn + 1) % state.n;
+}
+function takePile(state, seat, extra) {
+  const p = state.players[seat];
+  const cards = [...state.pile.slice(-2), extra].map(c => ({ r: c.r, s: c.s }));
+  p.hand.push(...state.pile, extra);
+  state.pile = [];
+  setLast(state, { t: 'pickup', seat, cards });
+}
+
+function applyAction(state, seat, action) {
+  const result = perform(state, seat, action);
+  if (result.ok) state.seq++;
+  return result;
+}
+function perform(state, seat, action) {
+  if (!state || state.phase !== 'play') return fail('not-playing');
+  if (!isInt(seat) || seat < 0 || seat >= state.n) return fail('bad-seat');
+  if (seat !== state.turn) return fail('not-your-turn');
+  if (!action || typeof action !== 'object') return fail('bad-action');
+  const p = state.players[seat], pile = state.pile;
+
+  if (state.follow) {
+    if (action.type !== 'add') return fail('must-add-or-pass');
+    const f = state.follow, max = capFor(pile, f.r, poolOf(p)[f.r] || 0);
+    if (!isInt(action.count) || action.count < 0 || action.count > max) return fail('bad-count');
+    state.follow = null;
+    if (action.count) { pile.push(...takeCards(p, f.r, action.count)); say(state, { t: 'flipAdd', seat, r: f.r, k: action.count }); }
+    afterPlay(state, seat, f.r, 1 + action.count, f.prev, f.run);
+    return { ok: true };
+  }
+
+  if (action.type === 'play') {
+    const r = action.rank, k = action.count;
+    if (!isInt(r) || r < 1 || r > 13) return fail('bad-rank');
+    const have = poolOf(p)[r] || 0;
+    if (!have) return fail('no-such-card');
+    if (!isLegal(pile, r)) return fail('too-high');
+    if (!isInt(k) || k < 1 || k > capFor(pile, r, have)) return fail('bad-count');
+    const prev = topRank(pile), run = runLength(pile);
+    pile.push(...takeCards(p, r, k));
+    say(state, { t: 'play', seat, r, k });
+    afterPlay(state, seat, r, k, prev, run);
+    return { ok: true };
+  }
+
+  if (action.type === 'flip') {
+    const i = action.index;
+    if (!isInt(i) || i < 0 || i >= DOWN || !p.down[i]) return fail('no-such-card');
+    if (p.up[i]) return fail('covered');
+    const c = p.down[i], prev = topRank(pile), run = runLength(pile);
+    p.down[i] = null;
+    if (isLegal(pile, c.r)) {
+      pile.push(c);
+      say(state, { t: 'flip', seat, r: c.r });
+      const more = c.r === 10 ? 0 : capFor(pile, c.r, poolOf(p)[c.r] || 0);
+      if (!more) afterPlay(state, seat, c.r, 1, prev, run);
+      else state.follow = { seat, r: c.r, prev, run };
+    } else {
+      const n = pile.length;
+      takePile(state, seat, c);
+      say(state, { t: 'flipHigh', seat, r: c.r, n: n + 1 });
+    }
+    return { ok: true };
+  }
+
+  if (action.type === 'pickup') {
+    const r = action.rank;
+    if (!isInt(r) || r < 1 || r > 13) return fail('bad-rank');
+    if (!(poolOf(p)[r] > 0)) return fail('no-such-card');
+    if (isLegal(pile, r)) return fail('not-too-high');
+    let c = null, faceUp = false;
+    for (let i = 0; i < UP && !c; i++) if (p.up[i] && p.up[i].r === r) { c = p.up[i]; p.up[i] = null; faceUp = true; }
+    if (!c) c = p.hand.splice(p.hand.findIndex(x => x.r === r), 1)[0];
+    const n = pile.length;
+    takePile(state, seat, c);
+    say(state, { t: 'pickup', seat, r, n: n + 1, faceUp });
+    return { ok: true };
+  }
+
+  return fail('bad-action');
+}
+
+// Pure version: never touches the state you pass in.
+function reduce(state, seat, action) {
+  const next = JSON.parse(JSON.stringify(state));
+  const result = applyAction(next, seat, action);
+  return { state: result.ok ? next : state, ...result };
+}
+
+// ---- what one player may see ----
+// Built by copying an explicit list of public fields. Never includes: other
+// hands, any face-down card (not even your own: they are blind), the deck, the RNG.
+const copyCard = c => (c ? { r: c.r, s: c.s } : null);
+function viewFor(state, seat) {
+  return {
+    v: state.v, id: state.id, seat, n: state.n, rounds: state.rounds, round: state.round,
+    turn: state.turn, phase: state.phase, winner: state.winner, seq: state.seq,
+    pile: state.pile.map(copyCard),
+    gone: state.gone.slice(),
+    follow: state.follow ? { seat: state.follow.seat, r: state.follow.r } : null,
+    log: state.log.map(e => ({ ...e })),
+    last: state.last ? { ...state.last, cards: state.last.cards ? state.last.cards.map(copyCard) : undefined } : null,
+    history: state.history.map(h => ({ winner: h.winner, pts: h.pts ? h.pts.slice() : null })),
+    players: state.players.map((p, i) => {
+      const pub = {
+        name: p.name, bot: p.bot, score: p.score, last: p.last,
+        handCount: p.hand.length, up: p.up.map(copyCard), down: p.down.map(Boolean),
+      };
+      if (i === seat) pub.hand = p.hand.map(copyCard);
+      return pub;
+    }),
+  };
+}
+
+// How many matching cards the player in this view may add after their flip.
+function followMax(view) {
+  if (!view.follow || view.follow.seat !== view.seat) return 0;
+  return capFor(view.pile, view.follow.r, poolOf(view.players[view.seat])[view.follow.r] || 0);
+}
+
+// Every action the player in this view could take right now (used by tests and as a bot safety net).
+function legalActions(view) {
+  if (view.phase !== 'play' || view.turn !== view.seat) return [];
+  const me = view.players[view.seat], out = [];
+  if (view.follow) { for (let k = 0, m = followMax(view); k <= m; k++) out.push({ type: 'add', count: k }); return out; }
+  const pool = poolOf(me);
+  for (const key of Object.keys(pool)) {
+    const r = Number(key);
+    if (isLegal(view.pile, r)) for (let k = 1, m = capFor(view.pile, r, pool[r]); k <= m; k++) out.push({ type: 'play', rank: r, count: k });
+    else out.push({ type: 'pickup', rank: r });
+  }
+  for (const i of openDowns(me)) out.push({ type: 'flip', index: i });
+  return out;
+}
+
+// ---- js/bots.js ----
+// Sweep bots. A bot only ever gets a player VIEW (made by the engine for one seat), exactly
+// what a human in that seat could see, and answers with one action as data.
+// Levels: easy, normal, sharp (the simulator's best fixed strategy) and
+// expert (Monte Carlo: tries each move in many guessed futures).
+
+
+const BOT_LEVELS = ['easy', 'normal', 'sharp', 'expert'];
+const BOT_NAMES = ['Mira', 'Oskar', 'Juno', 'Felix', 'Tess', 'Rook', 'Ivy', 'Bram', 'Nell'];
+
+function pickBotNames(k, rng = Math.random, taken = []) {
+  const a = BOT_NAMES.filter(n => !taken.includes(n));
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.slice(0, k);
+}
+
+const clockNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// view: the bot's own view. level: one of BOT_LEVELS.
+// opt: { rng, budgetMs (expert thinking time), now } - all optional.
+function chooseAction(view, level = 'expert', opt = {}) {
+  const rng = opt.rng || Math.random;
+  const pick = a => a[Math.floor(rng() * a.length)];
+  const me = view.players[view.seat], pile = view.pile;
+  if (view.follow && view.follow.seat === view.seat) return { type: 'add', count: followMax(view) };
+  if (level === 'expert') return expertMove(view, rng, opt);
+
+  const pl = poolOf(me), t = topRank(pile), rl = runLength(pile), downs = openDowns(me), ranks = Object.keys(pl).map(Number);
+  const legal = r => isLegal(pile, r), cap = (r, have) => capFor(pile, r, have);
+  if (!ranks.length) return { type: 'flip', index: pick(downs) };
+  const high = ranks.filter(r => !legal(r));
+  if (level === 'easy') {
+    const o = ranks.filter(legal);
+    if (!o.length) return { type: 'pickup', rank: pick(high) };
+    const r = pick(o);
+    return { type: 'play', rank: r, count: rng() < 0.5 ? cap(r, pl[r]) : 1 };
+  }
+  const sharp = level === 'sharp';
+  if (t !== null && t !== 10 && pl[t] && pl[t] + rl >= 4) return { type: 'play', rank: t, count: 4 - rl };
+  if (sharp && t === null && downs.length) return { type: 'flip', index: pick(downs) };
+  const danger = sharp && view.players.some((q, j) => j !== view.seat && cardsLeft(q) <= 6);
+  if (danger && pl[10]) return { type: 'play', rank: 10, count: 1 };
+  if (sharp && t !== null && pile.length <= 2 && high.length) {
+    const uh = me.up.filter(u => u && !legal(u.r)).map(u => u.r);
+    return { type: 'pickup', rank: uh.length ? Math.max(...uh) : Math.max(...high) };
+  }
+  const lg = ranks.filter(r => r !== 10 && legal(r));
+  if (lg.length) { const r = Math.max(...lg); return { type: 'play', rank: r, count: cap(r, pl[r]) }; }
+  if (pl[10]) return { type: 'play', rank: 10, count: 1 };
+  if (sharp && downs.length) return { type: 'flip', index: pick(downs) };
+  const upHigh = me.up.filter(u => u && !legal(u.r)).map(u => u.r);
+  return { type: 'pickup', rank: sharp && upHigh.length ? Math.max(...upHigh) : Math.max(...high) };
+}
+
+// ---- Expert: a light rank-count copy of the round, hidden cards re-dealt at random from what this seat cannot see ----
+function lightFrom(view, rng) {
+  const n = view.n, H = [], U = [], D = [];
+  const seen = new Array(14).fill(0);
+  for (const c of view.players[view.seat].hand) seen[c.r]++;
+  for (const p of view.players) for (const u of p.up) if (u) seen[u.r]++;
+  for (const c of view.pile) seen[c.r]++;
+  const gone = view.gone || [];
+  const unk = [];
+  for (let r = 1; r <= 13; r++) { const k = 20 - seen[r] - (gone[r] || 0); for (let i = 0; i < k; i++) unk.push(r); }
+  for (let i = unk.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const x = unk[i]; unk[i] = unk[j]; unk[j] = x; }
+  let q = 0;
+  view.players.forEach((p, i) => {
+    const h = new Array(14).fill(0);
+    if (i === view.seat) for (const c of p.hand) h[c.r]++;
+    else for (let k = 0; k < p.handCount; k++) h[unk[q++] || 1]++;
+    H.push(h); U.push(p.up.map(u => (u ? u.r : 0))); D.push(p.down.map(d => (d ? (unk[q++] || 1) : 0)));
+  });
+  return { n, H, U, D, pile: view.pile.map(c => c.r) };
+}
+const Lleft = (L, i) => L.H[i].reduce((a, b) => a + b, 0) + L.U[i].filter(Boolean).length + L.D[i].filter(Boolean).length;
+const Lpts = (L, i) => { let s = 0; L.H[i].forEach((c, r) => { s += c * points(r); }); L.U[i].forEach(r => { if (r) s += points(r); }); L.D[i].forEach(r => { if (r) s += points(r); }); return s; };
+function Ltop(L) { const t = L.pile.length ? L.pile[L.pile.length - 1] : 0; let rl = 0; for (let i = L.pile.length - 1; i >= 0 && L.pile[i] === t; i--) rl++; return [t, rl]; }
+function Lpool(L, p) { const c = L.H[p].slice(); for (const r of L.U[p]) if (r) c[r]++; return c; }
+function Ltake(L, p, r, k) { for (let j = 0; j < 4 && k; j++) if (L.U[p][j] === r) { L.U[p][j] = 0; k--; } L.H[p][r] -= k; }
+// one action; returns 1 = same player continues, 0 = turn over, 2 = player went out
+function Lact(L, p, m, rng) {
+  const [t, rl] = Ltop(L), legal = r => r === 10 || !t || r <= t;
+  let r, k;
+  if (m.a === 'pickup') { Ltake(L, p, m.r, 1); for (const x of L.pile) L.H[p][x]++; L.H[p][m.r]++; L.pile = []; return 1; }
+  if (m.a === 'blind') {
+    const o = []; L.D[p].forEach((d, j) => { if (d && !L.U[p][j]) o.push(j); });
+    const j = o[Math.floor(rng() * o.length)]; r = L.D[p][j]; L.D[p][j] = 0;
+    if (!legal(r)) { for (const x of L.pile) L.H[p][x]++; L.H[p][r]++; L.pile = []; return 1; }
+    L.pile.push(r); k = 1;
+    if (r !== 10) { const pl = Lpool(L, p), ex = Math.min(pl[r], r === t ? 4 - rl - 1 : 3); if (ex > 0) { Ltake(L, p, r, ex); for (let i = 0; i < ex; i++) L.pile.push(r); k += ex; } }
+  } else { r = m.r; k = m.k; Ltake(L, p, r, k); for (let i = 0; i < k; i++) L.pile.push(r); }
+  const swept = r === 10 || (r === t && rl + k >= 4) || (r !== t && k >= 4);
+  if (Lleft(L, p) === 0) return 2;
+  if (swept) { L.pile = []; return 1; }
+  return 0;
+}
+function Lpolicy(L, p) { // the "sharp" strategy
+  const pl = Lpool(L, p), [t, rl] = Ltop(L), legal = r => r === 10 || !t || r <= t;
+  const downs = L.D[p].some((d, j) => d && !L.U[p][j]);
+  let any = false, hi = 0, lg = 0, uh = 0;
+  for (let r = 1; r <= 13; r++) if (pl[r]) { any = true; if (!legal(r)) hi = Math.max(hi, r); else if (r !== 10) lg = Math.max(lg, r); }
+  for (const r of L.U[p]) if (r && !legal(r)) uh = Math.max(uh, r);
+  if (!any) return { a: 'blind' };
+  if (t && t !== 10 && pl[t] && pl[t] + rl >= 4) return { a: 'play', r: t, k: 4 - rl };
+  if (!t && downs) return { a: 'blind' };
+  let danger = false; for (let j = 0; j < L.n; j++) if (j !== p && Lleft(L, j) <= 6) danger = true;
+  if (danger && pl[10]) return { a: 'play', r: 10, k: 1 };
+  if (t && L.pile.length <= 2 && hi) return { a: 'pickup', r: uh || hi };
+  if (lg) return { a: 'play', r: lg, k: Math.min(pl[lg], lg === t ? 4 - rl : 4) };
+  if (pl[10]) return { a: 'play', r: 10, k: 1 };
+  if (downs) return { a: 'blind' };
+  return { a: 'pickup', r: uh || hi };
+}
+function Lfinish(L, p, first, rng) { // play out the round; returns points for each player
+  let res = Lact(L, p, first, rng), steps = 0;
+  while (steps++ < 4000) {
+    if (res === 2) break;
+    if (res === 0) p = (p + 1) % L.n;
+    res = Lact(L, p, Lpolicy(L, p), rng);
+  }
+  return L.H.map((_, i) => Lpts(L, i));
+}
+function expertMove(view, rng, opt) {
+  const seat = view.seat, me = view.players[seat], pile = view.pile;
+  const pl = poolOf(me), ranks = Object.keys(pl).map(Number), downs = openDowns(me);
+  const pick = a => a[Math.floor(rng() * a.length)];
+  const out = m => (m.a === 'blind' ? { type: 'flip', index: pick(downs) } : m.a === 'pickup' ? { type: 'pickup', rank: m.r } : { type: 'play', rank: m.r, count: m.k });
+  if (!ranks.length) return { type: 'flip', index: pick(downs) };
+  const c = [];
+  for (const r of ranks) if (r !== 10 && isLegal(pile, r)) { const k = capFor(pile, r, pl[r]); c.push({ a: 'play', r, k }); if (k > 1) c.push({ a: 'play', r, k: 1 }); }
+  if (pl[10]) c.push({ a: 'play', r: 10, k: 1 });
+  if (downs.length) c.push({ a: 'blind' });
+  for (const r of ranks) if (!isLegal(pile, r)) c.push({ a: 'pickup', r });
+  if (c.length === 1) return out(c[0]);
+  const now = opt.now || clockNow;
+  const sum = c.map(() => 0), cnt = c.map(() => 0), end = now() + (opt.budgetMs === undefined ? 200 : opt.budgetMs);
+  let it = 0;
+  while (it < c.length * 400 && (it < c.length * 12 || now() < end)) {
+    const i = it % c.length, L = lightFrom(view, rng), sc = Lfinish(L, seat, c[i], rng);
+    let o = 0; for (let j = 0; j < L.n; j++) if (j !== seat) o += sc[j];
+    sum[i] += sc[seat] - o / (L.n - 1); cnt[i]++; it++;
+  }
+  let b = 0; for (let i = 1; i < c.length; i++) if (sum[i] / cnt[i] < sum[b] / cnt[b]) b = i;
+  return out(c[b]);
+}
+
+// ---- js/table.js ----
+// The table: owns one engine state and runs it. Used by single-player games
+// and by the online host. Seats marked "auto" are played by a bot after a
+// short delay; the bot is handed that seat's VIEW, never the state.
+
+
+
+const BOT_DELAY = { slow: 1300, normal: 750, fast: 300 };
+
+class Table {
+  // state: engine state. auto: array of booleans (true = a bot plays this seat).
+  // onChange(): called after every change. timers: {set, clear} (swappable for tests).
+  constructor({ state, level = 'expert', speed = 'normal', auto, onChange, rng, delayMs = null, budgetMs, timers }) {
+    this.state = state; this.level = level; this.speed = speed;
+    this.auto = auto ? auto.slice() : state.players.map(p => p.bot);
+    this.onChange = onChange || (() => {});
+    this.rng = rng || Math.random;
+    this.delayMs = delayMs; this.budgetMs = budgetMs;
+    this.timers = timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
+    this.timer = null; this.paused = false;
+  }
+  view(seat) { return viewFor(this.state, seat); }
+  // A person (or the network) plays for `seat`. Returns the engine's {ok, error}.
+  act(seat, action) {
+    const res = applyAction(this.state, seat, action);
+    if (res.ok) this.changed();
+    return res;
+  }
+  nextRound() {
+    const res = nextRound(this.state);
+    if (res.ok) this.changed();
+    return res;
+  }
+  setAuto(seat, on) { this.auto[seat] = !!on; this.schedule(); }
+  changed() { this.onChange(); this.schedule(); }
+  pause() { this.paused = true; this.timers.clear(this.timer); this.timer = null; }
+  resume() { this.paused = false; this.schedule(); }
+  stop() { this.pause(); }
+  botTurn() { const s = this.state; return s.phase === 'play' && this.auto[s.turn]; }
+  schedule() {
+    this.timers.clear(this.timer); this.timer = null;
+    if (this.paused || !this.botTurn()) return;
+    const ms = this.delayMs !== null ? this.delayMs : (BOT_DELAY[this.speed] || 750);
+    this.timer = this.timers.set(() => { this.timer = null; if (!this.paused && this.botTurn()) this.stepBot(); }, ms);
+  }
+  // One bot action for the seat whose turn it is (whoever it is: also used by tests to fast-forward).
+  stepBot(level) {
+    const s = this.state, seat = s.turn, view = viewFor(s, seat);
+    let action;
+    try { action = chooseAction(view, level || this.level, { rng: this.rng, budgetMs: this.budgetMs !== undefined ? this.budgetMs : (this.speed === 'fast' ? 120 : 200) }); } catch (e) { action = null; }
+    let res = action ? applyAction(s, seat, action) : { ok: false };
+    if (!res.ok) { // safety net: a bot must never leave the game stuck
+      const all = legalActions(view);
+      if (all.length) res = applyAction(s, seat, all[Math.floor(this.rng() * all.length)]);
+    }
+    if (res.ok) this.changed();
+    return res;
+  }
+}
+
+// ---- js/ui.js ----
+// Drawing. Everything here renders from a player VIEW (never the full game
+// state) into the page, so the same screen works for single-player, the
+// online host and online guests. No game rules are decided here.
+
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const SUITS = ['♠', '♥', '♦', '♣'];
+const isRed = s => s === 1 || s === 2;
+const manyText = (k, r) => (k > 1 ? `${k} × ${rankName(r)}` : `a ${rankName(r)}`);
+const whoName = (view, i) => (i === view.seat ? 'You' : view.players[i].name);
+
+// One line of the move log, worded for the person looking at this view.
+function eventText(view, ev) {
+  if (ev.t === 'text') return ev.text;
+  const me = ev.seat === view.seat, who = whoName(view, ev.seat), rn = rankName(ev.r);
+  const still = me ? 'Still your' : 'Still their';
+  switch (ev.t) {
+    case 'round': return `Round ${ev.round}: ${who} start${me ? '' : 's'}.`;
+    case 'play': return `${who} played ${manyText(ev.k, ev.r)}.`;
+    case 'flip': return `${who} flipped a face-down ${rn}.`;
+    case 'flipHigh': return `${who} flipped a ${rn}: too high, picked up ${ev.n}. ${still} turn.`;
+    case 'flipAdd': return `${who} flipped a ${rn} and added ${manyText(ev.k, ev.r)} from ${me ? 'your' : 'their'} cards.`;
+    case 'pickup': return `${who} put down ${ev.faceUp ? 'face-up ' : ''}${rn} and picked up ${ev.n}. ${still} turn.`;
+    case 'sweep': return `${ev.ten ? '10' : 'Four of a kind'}: sweep! ${who} go${me ? '' : 'es'} again.`;
+    case 'out': return `${who} went out!`;
+    default: return '';
+  }
+}
+
+function cardHTML(c, cls = '', attrs = '', badge = '') {
+  if (!c) return '';
+  const ten = c.r === 10 ? ' ten' : '';
+  return `<div class="card${isRed(c.s) ? ' red' : ''}${ten} ${cls}" ${attrs}><span class="r">${rankName(c.r)}</span><span class="s">${SUITS[c.s]}</span>${badge}</div>`;
+}
+
+// Seats of the other players, starting with the one after you (so play goes left to right).
+const otherSeats = view => Array.from({ length: view.n - 1 }, (_, j) => (view.seat + 1 + j) % view.n);
+
+// ---- animations ----
+function srcRect(view, seat) {
+  const el = seat === view.seat ? $('hand') : $('opp').children[otherSeats(view).indexOf(seat)];
+  return (el || $('mine')).getBoundingClientRect();
+}
+function ghost(c, cx, cy) {
+  const d = document.createElement('div');
+  d.className = 'gh'; d.innerHTML = cardHTML(c); document.body.appendChild(d);
+  const r = d.firstChild.getBoundingClientRect();
+  d.style.left = (cx - r.width / 2) + 'px'; d.style.top = (cy - r.height / 2) + 'px';
+  return d;
+}
+function runFx(view, f) {
+  const pile = $('pile'), top = pile.querySelector('.card.top'), pr = (top || pile.querySelector('.emptyp') || pile).getBoundingClientRect();
+  const s = srcRect(view, f.seat), sx = s.left + s.width / 2, sy = s.top + s.height / 2, px = pr.left + pr.width / 2, py = pr.top + pr.height / 2;
+  const ease = 'cubic-bezier(.2,.8,.2,1)';
+  if (f.t === 'play' && top) top.animate([{ transform: `translate(${sx - px}px,${sy - py}px) scale(.5) rotate(-25deg)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: ease });
+  if (f.t === 'sweep') {
+    const n = f.cards.length;
+    f.cards.forEach((c, i) => {
+      const g = ghost(c, px, py), o = i - (n - 1) / 2;
+      g.animate([{ transform: i === n - 1 ? `translate(${sx - px}px,${sy - py}px) scale(.5)` : 'none', opacity: 1, offset: 0 }, { transform: 'none', opacity: 1, offset: 0.35 }, { transform: `translate(${o * 70}px,-180px) rotate(${o * 45}deg) scale(.6)`, opacity: 0 }], { duration: 750, easing: 'ease-out' }).onfinish = () => g.remove();
+    });
+  }
+  if (f.t === 'pickup') {
+    f.cards.forEach((c, i) => {
+      const g = ghost(c, px, py);
+      g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${sx - px}px,${sy - py}px) scale(.35) rotate(${(i - 1) * 20}deg)`, opacity: 0.2 }], { duration: 500, delay: i * 60, easing: ease, fill: 'backwards' }).onfinish = () => g.remove();
+    });
+  }
+}
+function toast() { const e = $('toast'); e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 700); }
+
+// ---- the table ----
+// view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
+//   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line)}
+function renderTable(view, ui) {
+  const me = view.players[view.seat], pile = view.pile, t = topRank(pile), rl = runLength(pile);
+  const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy;
+  const follow = view.follow && view.follow.seat === view.seat ? view.follow : null;
+  const legal = r => isLegal(pile, r), sel = ui.sel, h = canAct ? ui.hint : null;
+  const tags = ui.seatTags || {};
+
+  $('rd').textContent = ui.roundLabel || `Round ${view.round} of ${view.rounds}`;
+  $('opp').innerHTML = otherSeats(view).map(i => {
+    const p = view.players[i], tag = tags[i], left = cardsLeft(p);
+    return `<div class="seat${view.turn === i && playing ? ' on' : ''}${tag && tag.off ? ' off' : ''}" data-seat="${i}"><div class="nm"><span>${esc(p.name)}${tag ? `<i class="tg${tag.off ? ' off' : ''}">${esc(tag.text)}</i>` : ''}</span><span class="sc">${p.score}</span></div>
+    <div class="ct">${p.handCount} in hand · ${left} left</div>
+    <div class="ups">${p.up.map((u, k) => (u ? `<div class="mini${isRed(u.s) ? ' red' : ''}">${rankName(u.r)}</div>` : p.down[k] ? '<div class="mini back"></div>' : '<div class="mini gone"></div>')).join('')}<span class="lft">${left} left</span></div></div>`;
+  }).join('');
+
+  const under = pile.slice(-5, -1), tc = pile[pile.length - 1];
+  $('pile').innerHTML = tc
+    ? `<div class="under">${under.map(c => cardHTML(c, 'small')).join('')}</div>${cardHTML(tc, 'top')}<div class="pc">Top card${rl > 1 ? ` · ${rl} in a row` : ''}<br>${pile.length} in pile<br><button class="seeall" id="seeall">See all ${pile.length}</button></div>`
+    : '<div class="emptyp">Empty</div>';
+
+  let rule = t === null ? 'Empty pile: <b>anything goes</b>' : `Play <b>${rankName(t)} or lower</b>, or a <b>10</b>`;
+  if (t !== null && t !== 10 && rl >= 2) rule += `<span class="sw"> · ${4 - rl} more ${rankName(t)} sweeps</span>`;
+  if (playing) rule = (myTurn ? '<b>Your turn.</b> ' : `${esc(whoName(view, view.turn))}'s turn. `) + rule;
+  if (follow) rule = `<b>You flipped a ${rankName(follow.r)}.</b> Add your matching ${rankName(follow.r)}s, or tap Done.`;
+  if (h && h.type === 'pickup') rule += ` · Hint: <b>pick up with your ${rankName(h.rank)}</b>`;
+  $('rule').innerHTML = rule;
+  $('netbar').innerHTML = ui.notice || '';
+  $('netbar').classList.toggle('show', !!ui.notice);
+  $('log').innerHTML = view.log.map(l => `<div>${esc(eventText(view, l))}</div>`).join('');
+  $('mysc').textContent = `${me.score} pts`;
+  $('myct').textContent = `${cardsLeft(me)} cards left`;
+  $('mine').classList.toggle('on', myTurn);
+
+  const downs = openDowns(me);
+  const hintRank = h && h.type !== 'flip' ? h.rank : null;
+  $('stacks').innerHTML = me.up.map((u, i) => {
+    const d = me.down[i];
+    if (!u && !d) return '<div class="slot empty"></div>';
+    const canFlip = myTurn && !u && d;
+    const back = d ? `<div class="card back${canFlip ? ' glow' : ''}${h && h.type === 'flip' && canFlip ? ' hint' : ''}" data-down="${i}" role="button" aria-label="Flip face-down card"></div>` : '';
+    const upc = u ? cardHTML(u, `up${sel && sel.r === u.r ? ' sel' : ''}${hintRank === u.r ? ' hint' : ''}`, `data-r="${u.r}" role="button"`) : '';
+    return `<div class="slot">${back}${upc}</div>`;
+  }).join('');
+
+  const g = {};
+  for (const c of me.hand) (g[c.r] = g[c.r] || []).push(c);
+  const ranks = Object.keys(g).map(Number).sort((a, b) => b - a);
+  $('hand').innerHTML = ranks.length
+    ? ranks.map(r => cardHTML(g[r][0], `${sel && sel.r === r ? 'sel' : ''}${myTurn && !legal(r) ? ' high' : ''}${hintRank === r ? ' hint' : ''}`, `data-r="${r}" role="button"`, g[r].length > 1 ? `<span class="cn">×${g[r].length}</span>` : '')).join('')
+    : `<div style="color:var(--dim);font-size:14px;padding:8px">${downs.length ? 'Hand empty: flip a face-down card.' : 'No cards in hand.'}</div>`;
+
+  const pl = poolOf(me), tot = sel ? capFor(pile, sel.r, pl[sel.r] || 0) : 0;
+  const play = $('play');
+  play.disabled = !canAct || !sel;
+  play.classList.toggle('pk', !!(sel && sel.pick));
+  play.textContent = !myTurn ? 'Waiting…' : ui.busy ? 'Sending…' : sel ? (sel.pick ? `Put ${rankName(sel.r)} down, pick up ${pile.length + 1}` : `Play ${manyText(sel.k, sel.r)}`) : 'Tap a card';
+  $('minus').style.display = $('plus').style.display = sel && !sel.pick && tot > 1 ? '' : 'none';
+  $('minus').disabled = !sel || sel.k <= 1;
+  $('plus').disabled = !sel || sel.k >= tot;
+  $('hint').disabled = !canAct;
+  $('hint').textContent = follow ? 'Done' : 'Hint';
+  if (follow && sel && myTurn && !ui.busy) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
+}
+
+// ---- pieces of the pop-up screens ----
+function scoreTableHTML(view, showLast) {
+  const rows = view.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.score - b.p.score);
+  return `<table><tr><th>Player</th>${showLast ? '<th class="n">This round</th>' : ''}<th class="n">Total</th></tr>${rows.map(({ p, i }) => `<tr class="${i === view.seat ? 'me' : ''}"><td>${esc(whoName(view, i))}</td>${showLast ? `<td class="n">${p.last ?? ''}</td>` : ''}<td class="n">${p.score}</td></tr>`).join('')}</table>`;
+}
+const RULES_HTML = `<details><summary>How to play</summary><ul>
+<li>5 decks. Everyone gets 11 cards, 4 face-down and 4 face-up on top of them.</li>
+<li>Play one or more cards of one rank that are the <b>same or lower</b> than the top card (aces low). Empty pile: anything.</li>
+<li>A <b>10</b> goes on anything and sweeps the pile. <b>Four of a kind</b> in a row on top also sweeps, counting what's already there: on one 4 you play three 4s, never more. At most four of a rank go down at once. A sweep gives you another turn.</li>
+<li>Face-up cards can be played any time. A face-down card can be flipped once the card above it is gone; if it's too high you pick up the pile and it. If it can go down and you hold the same card, you can play those with it.</li>
+<li>To pick up, you put down a card that's too high and take the whole pile with it. Use a face-up card for this and the card below it opens up. You can't pick up without a too-high card. After picking up it's still your turn, on an empty pile.</li>
+<li>First out ends the round. Everyone else scores the cards they still have: 10 = 20, J/Q/K = 10, others their number. 10 rounds, lowest total wins.</li>
+</ul><p style="margin:8px 0 0">Tips from the simulations: flip a face-down card when the pile is empty, and add your matching cards to it; if the pile is only 1 or 2 cards, pick it up with a face-up card that's too high and lead again; otherwise play your highest legal card, all copies; flip a face-down card before picking up a big pile; save 10s until someone is down to about 6 cards.</p></details>`;
+function segHTML(name, vals, cur, cls = '') {
+  return `<div class="seg ${cls}" data-seg="${name}">${vals.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+function pileHTML(view) {
+  const cs = view.pile.slice().reverse();
+  return `<h2>The pile</h2><p>${cs.length} card${cs.length === 1 ? '' : 's'}, top card first.</p>
+  <div class="pilegrid">${cs.map((c, i) => cardHTML(c, i === 0 ? 'ptop' : '')).join('')}</div>
+  <button class="big" id="closepile">Back to game</button>`;
+}
+function historyHTML(rows, note) {
+  const wins = rows.filter(r => r.won).length;
+  const game = r => (r.online ? `Online, ${esc(r.players)} players` : `${esc(r.bots)} ${esc(r.level)}`);
+  return `<h2>Past matches</h2><p>${rows.length ? `${wins} won of ${rows.length}. ` : ''}${note}</p>` +
+    (rows.length ? `<table><tr><th>When</th><th>Who</th><th>Game</th><th class="n">Score</th><th class="n">Place</th></tr>${rows.map(r => `<tr class="${r.won ? 'me' : ''}"><td>${esc(String(r.date || '').split(',')[0])}</td><td>${esc(r.player)}</td><td>${game(r)}</td><td class="n">${esc(r.myScore)}</td><td class="n">${r.won ? 'Won' : esc(r.place)}</td></tr>`).join('')}</table>` : '<p>No finished matches yet.</p>') +
+    '<button class="big" id="histback">Back</button>';
+}
+const showBox = html => { $('box').innerHTML = html; $('ov').classList.add('show'); };
+const hideBox = () => $('ov').classList.remove('show');
+
+// ---- js/app.js ----
+// The app: ties engine, bots, storage, screen and (optionally) online play
+// together. It talks to every kind of game through one small "session" shape:
+//   { kind, view(), act(action), nextRound(), info(), canDeal, pause(), resume(), stop() }
+// so single-player, hosting and joining all use the same screen code.
+// `online` is injected (see main.js); without it this is the single-player game.
+
+
+
+
+
+function startApp({ storage, online = null }) {
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const opts = { n: 4, level: 'expert', speed: 'normal', big: false, anim: !reduceMotion, name: '', mode: 'bots' };
+  const ui = { sel: null, hintOn: false, hint: null, busy: false, seenSeq: null, seenId: null, overlay: null, autoKey: null, joinCode: '', botDelay: null, histFrom: 'setup' };
+  let session = null, busyTimer = null;
+  const newId = () => 'm' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+
+  const applyBig = () => {
+    document.documentElement.classList.toggle('lg', !!opts.big);
+    const b = $('bigbtn');
+    if (b) { b.classList.toggle('on', !!opts.big); b.setAttribute('aria-pressed', String(!!opts.big)); }
+  };
+  const saveOpts = () => storage.saveOpts(opts);
+
+  // ---- sessions ----
+  function localSession(game) {
+    const table = new Table({
+      state: game.state, level: game.level, speed: game.speed, delayMs: ui.botDelay,
+      onChange: () => { storage.saveGame({ state: table.state, level: table.level, speed: table.speed }); sessionUpdate(); },
+    });
+    return {
+      kind: 'local', table, canDeal: true,
+      view: () => table.view(0), act: a => table.act(0, a), nextRound: () => table.nextRound(),
+      info: () => null, pause: () => table.pause(), resume: () => table.resume(), stop: () => table.stop(),
+    };
+  }
+  function setSession(s) {
+    if (session) session.stop();
+    session = s;
+    Object.assign(ui, { sel: null, hintOn: false, hint: null, busy: false, seenSeq: null, seenId: null, overlay: null, autoKey: null });
+    hideBox();
+  }
+  function newLocalMatch() {
+    const names = pickBotNames(opts.n - 1);
+    const state = createMatch({ players: [{ name: 'You', bot: false }, ...names.map(name => ({ name, bot: true }))], id: newId() });
+    setSession(localSession({ state, level: opts.level, speed: opts.speed }));
+    storage.saveGame({ state, level: opts.level, speed: opts.speed });
+    refresh();
+    session.table.schedule();
+  }
+  function resumeLocal(game) {
+    if (!game.state.id) game.state.id = game.savedId || newId();
+    setSession(localSession(game));
+    refresh();
+    session.table.schedule();
+  }
+  function setRoomInUrl(code) {
+    try {
+      const u = new URL(location.href);
+      if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
+      history.replaceState(null, '', u);
+    } catch (e) { /* file:// or sandboxed: the link just is not updated */ }
+  }
+  function hostRoom(saved) {
+    setSession(online.host({ name: opts.name, n: opts.n, level: opts.level, speed: opts.speed, saved, botDelayMs: ui.botDelay, onUpdate: sessionUpdate }));
+    refresh();
+  }
+  function joinRoom(code, name, token) {
+    setSession(online.join({ code, name: (name || '').trim() || 'Player', token, onUpdate: sessionUpdate }));
+    setRoomInUrl(code);
+    refresh();
+  }
+  function leaveOnline() {
+    if (session && session.leave) session.leave();
+    session = null;
+    setRoomInUrl(null);
+    Object.assign(ui, { overlay: null, autoKey: null, sel: null });
+    showSetup();
+  }
+
+  // ---- finished matches ----
+  const savedIds = new Set();
+  function saveMatch(view, info) {
+    const id = (view.id || 'm0') + (info ? '-s' + view.seat : '');
+    if (savedIds.has(id)) return;
+    savedIds.add(id);
+    if (storage.hasMatch(id)) return;
+    const seat = view.seat, sc = view.players.map(p => p.score), me = sc[seat], rest = sc.filter((_, i) => i !== seat);
+    const hist = session.table ? session.table.state.history : view.history;
+    const d = new Date();
+    const rec = {
+      id, at: d.getTime(), date: d.toLocaleString(), player: (opts.name || '').trim() || 'Unnamed',
+      bots: view.players.filter(p => p.bot).length, level: info ? info.room.level : session.table.level, rounds: view.rounds,
+      myScore: me, place: 1 + sc.filter(x => x < me).length, won: me === Math.min(...sc),
+      botBest: Math.min(...rest), botAvg: Math.round(rest.reduce((a, b) => a + b, 0) / rest.length),
+      scores: view.players.map((p, i) => ({ name: i === seat ? 'You' : p.name, score: p.score })),
+      myRoundPts: hist.map(h => (h.pts ? h.pts[seat] : h.mine)), roundWinners: hist.map(h => whoName(view, h.winner)),
+    };
+    if (info) Object.assign(rec, { online: true, players: view.n, room: info.code });
+    storage.addMatch(rec);
+  }
+
+  // ---- drawing ----
+  function sessionUpdate() { ui.busy = false; clearTimeout(busyTimer); refresh(); }
+  function seatExtras(view, info) {
+    const out = { roundLabel: '', seatTags: {}, notice: '' };
+    if (!info || !info.room) return out;
+    const seats = info.room.seats;
+    out.roundLabel = `Round ${view.round}/${view.rounds} · ${info.code}`;
+    seats.forEach((s, i) => {
+      if (s.kind !== 'guest') return;
+      if (s.auto) out.seatTags[i] = { text: 'bot', off: false };
+      else if (!s.connected) out.seatTags[i] = { text: 'away', off: true };
+    });
+    const t = seats[view.turn], mine = seats[view.seat];
+    if (info.isHost && info.status !== 'online') out.notice = '<span class="warn">Can\'t reach the game service. Others can\'t join or reconnect until it is back. Trying again…</span>';
+    else if (mine && mine.auto) out.notice = 'A bot is playing for you right now. Ask the host to give your seat back.';
+    else if (view.phase === 'play' && t && t.kind === 'guest' && !t.connected && !t.auto) {
+      out.notice = `<span>Waiting for <b>${esc(t.name)}</b> to reconnect…</span>` + (info.isHost ? `<button data-auto="1" data-seat="${view.turn}">Let a bot play for ${esc(t.name)}</button>` : '');
+    } else if (session.rejected && session.rejected()) out.notice = 'That move was not allowed. Try again.';
+    return out;
+  }
+  function refresh() {
+    const view = session ? session.view() : null, info = session ? session.info() : null;
+    if (view) {
+      if (view.phase === 'matchEnd') saveMatch(view, info);
+      const myTurn = view.phase === 'play' && view.turn === view.seat;
+      const follow = view.follow && view.follow.seat === view.seat ? view.follow : null;
+      if (!myTurn) { ui.sel = null; ui.hintOn = false; }
+      if (follow && !(ui.sel && ui.sel.follow)) ui.sel = { r: follow.r, k: followMax(view), follow: true };
+      if (!follow && ui.sel && ui.sel.follow) ui.sel = null;
+      if (!(myTurn && ui.hintOn && !ui.busy)) ui.hint = null;
+      else if (!ui.hint) ui.hint = chooseAction(view, 'expert');
+      renderTable(view, { sel: ui.sel, hint: ui.hint, busy: ui.busy, ...seatExtras(view, info) });
+      const f = view.last;
+      if (ui.seenSeq !== null && ui.seenId === view.id && view.seq > ui.seenSeq && f && f.seq === view.seq && f.t !== 'deal') {
+        if (opts.anim) { try { runFx(view, f); } catch (e) { /* animation is optional */ } }
+        if (f.t === 'sweep' && !f.out) toast();
+      }
+      ui.seenSeq = view.seq; ui.seenId = view.id;
+    }
+    autoOverlay(view, info);
+  }
+
+  // ---- pop-up screens ----
+  // Screens the game state asks for by itself (lobby, round end, connection trouble). Menus the player opens are "manual".
+  function autoKeyFor(view, info) {
+    if (!session) return null;
+    if (info) {
+      const k = online.screenKey(info);
+      if (k) return k;
+    }
+    if (view && view.phase === 'roundEnd') return 'roundEnd:' + view.round;
+    if (view && view.phase === 'matchEnd') return 'matchEnd:' + view.id;
+    return null;
+  }
+  function autoOverlay(view, info) {
+    const key = autoKeyFor(view, info);
+    if (key !== ui.autoKey) {
+      ui.autoKey = key;
+      if (key) { showAuto(key, view, info); ui.overlay = 'auto'; }
+      else if (ui.overlay === 'auto') { hideBox(); ui.overlay = null; }
+    } else if (key && ui.overlay === 'auto' && key === 'lobby') showAuto(key, view, info);
+    if (ui.overlay === 'room' && info && info.room) showBox(online.roomHTML(info, view, opts));
+  }
+  function showAuto(key, view, info) {
+    const kind = key.split(':')[0];
+    if (kind === 'roundEnd') {
+      showBox(`<h2>${view.winner === view.seat ? 'You went out!' : esc(whoName(view, view.winner)) + ' went out'}</h2><p>Round ${view.round} of ${view.rounds} done.</p>${scoreTableHTML(view, true)}` +
+        (session.canDeal ? '<button class="big" id="nextr">Next round</button>' : '<p>Waiting for the host to start the next round…</p>'));
+    } else if (kind === 'matchEnd') {
+      const best = Math.min(...view.players.map(p => p.score)), won = view.players[view.seat].score === best;
+      const first = view.players.findIndex(p => p.score === best);
+      showBox(`<h2>${won ? 'You win the match!' : esc(whoName(view, first)) + ' wins'}</h2><p>Final scores after ${view.rounds} rounds.</p>${scoreTableHTML(view, true)}` +
+        (!info ? '<button class="big" id="again">Play again</button><button class="ghost" id="opts">Change settings</button>'
+          : info.isHost ? '<button class="big" id="again">Play again</button><button class="ghost" id="leave">Close game</button>'
+            : '<p>Waiting for the host to start a new match…</p><button class="ghost" id="leave">Leave game</button>'));
+    } else showBox(online.screenHTML(key, info));
+  }
+  function openManual(kind, html) {
+    if (session) session.pause();
+    ui.overlay = kind;
+    showBox(html);
+  }
+  function closeManual() {
+    hideBox();
+    ui.overlay = null; ui.autoKey = null;
+    if (session) session.resume();
+    refresh();
+  }
+  function showSetup() {
+    const mode = online ? opts.mode : 'bots';
+    const canResume = session ? true : !!storage.loadGame();
+    const intro = mode === 'host' ? 'Play with friends, each on their own phone or tablet. Seats nobody takes are played by bots.'
+      : mode === 'join' ? 'Type the 4-letter code the host gave you.'
+        : 'You against the bots. Ten rounds, lowest score wins.';
+    const sizes = [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8'], [10, '10']];
+    const skill = `<label>Bot skill</label>${segHTML('level', [['easy', 'Easy'], ['normal', 'Normal'], ['sharp', 'Sharp'], ['expert', 'Expert']], opts.level)}
+  <label>Bot speed</label>${segHTML('speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], opts.speed)}`;
+    const look = `<label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
+  <label>Card animations</label>${segHTML('anim', [['true', 'On'], ['false', 'Off']], opts.anim)}`;
+    const body = mode === 'host' ? `<label>Seats (people + bots)</label>${segHTML('n', sizes, opts.n)}${skill}${look}<button class="big" id="hostgo">Create online game</button>`
+      : mode === 'join' ? `<label for="joincode">Game code</label><input id="joincode" class="txt codein" maxlength="4" placeholder="ABCD" value="${esc(ui.joinCode)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">${look}<button class="big" id="joingo">Join game</button>`
+        : `<label>Players (you + bots)</label>${segHTML('n', sizes, opts.n)}${skill}${look}<button class="big" id="start">New match</button>`;
+    openManual('setup', `<h2>Sweep</h2><p>${intro}</p>
+  <label for="pname">Who's playing?</label><input id="pname" class="txt" maxlength="24" placeholder="Your name" value="${esc(opts.name || '')}" autocomplete="off">
+  ${online ? segHTML('mode', [['bots', 'Play vs bots'], ['host', 'Host online game'], ['join', 'Join with code']], mode, 'wrap').replace('<div', '<label>How do you want to play?</label><div') : ''}
+  ${body}${canResume ? '<button class="ghost" id="resume">Back to game</button>' : ''}<button class="ghost" id="hist">Past matches</button>${RULES_HTML}`);
+  }
+  async function showHistory() {
+    ui.histFrom = ui.overlay === 'room' ? 'room' : 'setup';
+    openManual('history', '<h2>Past matches</h2><p>Loading…</p>');
+    const { rows, source } = await storage.listMatches();
+    if (ui.overlay !== 'history') return;
+    const note = source === 'account' ? 'Saved to your account, so Claude can see them too.' : source === 'device-fallback' ? 'Could not reach your account; showing this phone only.' : 'Saved on this phone.';
+    showBox(historyHTML(rows, note));
+  }
+  function showMenu() {
+    const info = session && session.info();
+    if (info && info.room) openManual('room', online.roomHTML(info, session.view(), opts));
+    else showSetup();
+  }
+
+  // ---- playing ----
+  const myTurnView = () => {
+    const v = session && !ui.busy ? session.view() : null;
+    return v && v.phase === 'play' && v.turn === v.seat ? v : null;
+  };
+  function doAct(action) {
+    Object.assign(ui, { sel: null, hintOn: false, hint: null });
+    const res = session.act(action);
+    if (res && res.pending) { // online guest: wait for the host's answer
+      ui.busy = true;
+      clearTimeout(busyTimer);
+      busyTimer = setTimeout(() => { ui.busy = false; refresh(); }, 5000);
+      refresh();
+    } else if (!res || !res.ok) refresh();
+  }
+  function select(r) {
+    const v = myTurnView();
+    if (!v || v.follow) return;
+    const tot = poolOf(v.players[v.seat])[r];
+    if (!tot) return;
+    ui.sel = ui.sel && ui.sel.r === r ? null : isLegal(v.pile, r) ? { r, k: capFor(v.pile, r, tot) } : { r, k: 1, pick: true };
+    refresh();
+  }
+  function playSelected() {
+    const v = myTurnView(), sel = ui.sel;
+    if (!v || !sel) return;
+    if (v.follow) doAct({ type: 'add', count: sel.k });
+    else if (sel.pick) doAct({ type: 'pickup', rank: sel.r });
+    else doAct({ type: 'play', rank: sel.r, count: sel.k });
+  }
+
+  // ---- events ----
+  document.addEventListener('input', e => {
+    if (e.target.id === 'pname') { opts.name = e.target.value; saveOpts(); }
+    if (e.target.id === 'joincode' && online) { ui.joinCode = online.cleanCode(e.target.value); if (e.target.value !== ui.joinCode) e.target.value = ui.joinCode; }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'joincode') { const b = $('joingo'); if (b) b.click(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && session && session.wake) session.wake(); });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button,[data-r],[data-down]');
+    if (!b) return;
+    const sg = b.closest('[data-seg]');
+    if (sg && b.dataset.v !== undefined) {
+      const k = sg.dataset.seg;
+      opts[k] = k === 'n' ? +b.dataset.v : (k === 'big' || k === 'anim') ? b.dataset.v === 'true' : b.dataset.v;
+      applyBig(); saveOpts();
+      if (k === 'mode') return showSetup();
+      sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      if (k === 'big' && session && session.view()) refresh();
+      return;
+    }
+    const id = b.id;
+    if (id === 'start') return newLocalMatch();
+    if (id === 'again') { if (session && session.again) session.again(); else newLocalMatch(); return; }
+    if (id === 'resume') { if (session) closeManual(); else { const g = storage.loadGame(); if (g) resumeLocal(g); } return; }
+    if (id === 'nextr') { if (session) session.nextRound(); return; }
+    if (id === 'opts') return showSetup();
+    if (id === 'hist') { showHistory(); return; }
+    if (id === 'histback') { ui.overlay = null; if (ui.histFrom === 'room') showMenu(); else showSetup(); return; }
+    if (id === 'bigbtn') { opts.big = !opts.big; applyBig(); saveOpts(); return refresh(); }
+    if (id === 'seeall') { const v = session && session.view(); if (v) openManual('pile', pileHTML(v)); return; }
+    if (id === 'closepile') return closeManual();
+    if (id === 'menu') return showMenu();
+    // online
+    if (id === 'hostgo' && online) return hostRoom(null);
+    if (id === 'joingo' && online) {
+      const code = online.cleanCode(($('joincode') || {}).value || ui.joinCode);
+      if (code.length < 4) { const i = $('joincode'); if (i) i.focus(); return; }
+      ui.joinCode = code;
+      return joinRoom(code, opts.name, null);
+    }
+    if (id === 'retryjoin' && session && session.kind === 'guest') return joinRoom(session.info().code, opts.name, null);
+    if (id === 'endok') { opts.mode = 'join'; return leaveOnline(); }
+    if (id === 'leave') {
+      const info = session && session.info();
+      if (info && info.room && info.room.started && info.status === 'online' && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = info.isHost ? 'Tap again to close the game for everyone' : 'Tap again to leave'; return; }
+      return leaveOnline();
+    }
+    if (id === 'startgame' && session && session.start) return session.start();
+    if (id === 'copylink' || id === 'sharebtn') { online.share(id === 'sharebtn', session.info().code, b); return; }
+    if (b.dataset.auto !== undefined && session && session.setAuto) return session.setAuto(+b.dataset.seat, b.dataset.auto === '1');
+    // the table
+    const v = myTurnView();
+    if (!v) return;
+    if (id === 'play') return playSelected();
+    if (id === 'minus' && ui.sel) { ui.sel.k = Math.max(1, ui.sel.k - 1); return refresh(); }
+    if (id === 'plus' && ui.sel) { ui.sel.k = Math.min(capFor(v.pile, ui.sel.r, poolOf(v.players[v.seat])[ui.sel.r] || 0), ui.sel.k + 1); return refresh(); }
+    if (id === 'hint') { if (v.follow) return doAct({ type: 'add', count: 0 }); ui.hintOn = !ui.hintOn; return refresh(); }
+    if (b.dataset.down !== undefined) { const i = +b.dataset.down; if (!v.follow && !v.players[v.seat].up[i]) doAct({ type: 'flip', index: i }); return; }
+    if (b.dataset.r !== undefined) select(+b.dataset.r);
+  });
+
+  // ---- start-up ----
+  function boot(d) {
+    setTimeout(applyBig, 0);
+    Object.assign(opts, storage.loadOpts());
+    if (d && d.opts) Object.assign(opts, d.opts);
+    if (!online) opts.mode = 'bots';
+    applyBig();
+    if (online) {
+      let room = '';
+      try { room = online.cleanCode(new URL(location.href).searchParams.get('room')); } catch (e) { /* no link */ }
+      const hosted = storage.loadHostRoom(), seat = storage.loadGuestSession();
+      if (hosted && (!room || room === hosted.code)) return hostRoom(hosted);
+      if (seat && (!room || room === seat.code)) return joinRoom(seat.code, seat.name, seat.token);
+      if (room.length === 4) { opts.mode = 'join'; ui.joinCode = room; return showSetup(); }
+    }
+    const saved = (d && d.game) || storage.loadGame();
+    if (saved && saved.state && saved.state.players) resumeLocal(saved);
+    else showSetup();
+  }
+
+  // hooks for automated tests (and for poking at the game from the console)
+  const tableOf = () => (session && (session.table || (session.room && session.room.table))) || null;
+  window.__test = {
+    lv: null,
+    step() { const t = tableOf(), s = t.state; t.stepBot(window.__test.lv ? window.__test.lv[s.turn] : (s.turn % 2 ? 'sharp' : 'easy')); return s.phase; },
+    count() { const s = tableOf().state; return s.pile.length + s.players.reduce((a, p) => a + cardsLeft(p), 0); },
+    next() { session.nextRound(); },
+    S: () => (tableOf() ? tableOf().state : null),
+    view: () => (session ? session.view() : null),
+    info: () => (session ? session.info() : null),
+    kind: () => (session ? session.kind : null),
+    suggest: level => { const v = session.view(); return v ? chooseAction(v, level || 'sharp', { budgetMs: 0 }) : null; },
+    setDelay(ms) { ui.botDelay = ms; const t = tableOf(); if (t) { t.delayMs = ms; t.budgetMs = 0; t.schedule(); } },
+    topRank: () => { const v = session.view(); return v ? topRank(v.pile) : null; },
+    session: () => session,
+  };
+
+  const hot = globalThis.claude && globalThis.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => ({ game: session && session.kind === 'local' ? { state: session.table.state, level: session.table.level, speed: session.table.speed } : null, opts }));
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+}
+
+// ---- js/storage.js ----
+// Everything the game keeps on the device, in one place. Today that is
+// localStorage; an app can pass another backend with the same three methods
+// (getItem, setItem, removeItem), e.g. one built on Capacitor Preferences.
+
+
+const KEY = 'sweep-game-v1';            // old single-file key: still read once, for people mid-match
+const K = {
+  opts: KEY + '-opts', hist: KEY + '-hist',
+  game: 'sweep-game-v2', host: 'sweep-online-host-v1', guest: 'sweep-online-guest-v1',
+};
+const HOST_ROOM_MAX_AGE = 24 * 3600 * 1000;
+
+function memoryBackend() {
+  const m = new Map();
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); } };
+}
+function defaultBackend() {
+  try { const ls = globalThis.localStorage; ls.getItem('x'); return ls; } catch (e) { return memoryBackend(); }
+}
+
+// Turn a saved game of the old one-file version into the engine's state.
+function migrateV1(old) {
+  if (!old || !Array.isArray(old.players) || !old.players.length || !Array.isArray(old.players[0].hand)) return null;
+  const names = old.players.map(p => p.name);
+  const state = {
+    v: ENGINE_VERSION, id: null, n: old.players.length, rounds: old.rounds || 10, round: old.round || 1,
+    starter: old.starter || 0, turn: old.turn || 0, phase: old.phase || 'play', winner: old.winner === undefined ? null : old.winner,
+    players: old.players.map(p => ({ name: p.name, bot: !!p.bot, score: p.score || 0, last: p.last === undefined ? null : p.last, hand: p.hand || [], down: p.down || [], up: p.up || [] })),
+    pile: old.pile || [], gone: old.gone || new Array(14).fill(0),
+    follow: old.follow ? { seat: 0, r: old.follow.r, prev: old.follow.prev, run: old.follow.run } : null,
+    log: (old.log || []).map(text => ({ t: 'text', text })), last: null, seq: 1,
+    history: (old.rw || []).map((w, i) => ({ winner: Math.max(0, names.indexOf(w)), pts: null, mine: (old.rp || [])[i] })),
+    rng: hashSeed(Date.now()),
+  };
+  return { state, level: old.level || 'expert', speed: old.speed || 'normal', savedId: old.savedId || null };
+}
+
+function createStorage(backend = defaultBackend()) {
+  const read = (k, fallback) => { try { const v = backend.getItem(k); return v === null || v === undefined ? fallback : JSON.parse(v); } catch (e) { return fallback; } };
+  const write = (k, v) => { try { if (v === null || v === undefined) backend.removeItem(k); else backend.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+
+  // Optional cloud copy of finished matches when the page runs as a Claude artifact (does nothing on the website).
+  let db = null;
+  function syncHistory() {
+    if (!db) return;
+    for (const r of read(K.hist, []).filter(x => x.id && !x.synced)) {
+      const { synced, ...rec } = r;
+      db.doc('matches/' + r.id).set(rec).then(() => {
+        const h = read(K.hist, []);
+        for (const y of h) if (y.id === r.id) y.synced = true;
+        write(K.hist, h);
+      }).catch(() => {});
+    }
+  }
+  try { globalThis.claude?.use?.('db')?.then(d => { db = d; syncHistory(); }).catch(() => {}); } catch (e) { /* not an artifact */ }
+
+  return {
+    loadOpts: () => read(K.opts, {}),
+    saveOpts: opts => write(K.opts, opts),
+
+    // single-player game: {state, level, speed, savedId}
+    loadGame() {
+      const g = read(K.game, null);
+      if (g && g.state && Array.isArray(g.state.players)) return g;
+      return migrateV1(read(KEY, null));
+    },
+    saveGame(game) { write(K.game, game); if (game) write(KEY, null); },
+
+    // finished matches, newest first
+    hasMatch: id => read(K.hist, []).some(r => r.id === id),
+    addMatch(rec) {
+      const h = read(K.hist, []);
+      if (h.some(r => r.id === rec.id)) return;
+      h.unshift(rec);
+      write(K.hist, h.slice(0, 50));
+      syncHistory();
+    },
+    async listMatches() {
+      if (db) {
+        try {
+          const q = await Promise.race([db.collection('matches').orderBy('at', 'desc').limit(30).get(), new Promise((_, j) => setTimeout(() => j(0), 10000))]);
+          return { rows: q.docs.map(x => x.data()), source: 'account' };
+        } catch (e) { /* fall through to the device copy */ }
+      }
+      return { rows: read(K.hist, []), source: globalThis.claude ? 'device-fallback' : 'device' };
+    },
+
+    // online: the room this device hosts (full state: stays on the host) and the seat this device holds as a guest
+    loadHostRoom() {
+      const r = read(K.host, null);
+      if (!r || !r.code || !Array.isArray(r.seats)) return null;
+      if (Date.now() - (r.at || 0) > HOST_ROOM_MAX_AGE) { write(K.host, null); return null; }
+      return r;
+    },
+    saveHostRoom: room => write(K.host, room),
+    loadGuestSession() { const s = read(K.guest, null); return s && s.code && s.token ? s : null; },
+    saveGuestSession: s => write(K.guest, s),
+  };
+}
+
+// ---- js/main-single.js ----
+// Entry for the one-file, single-player build (dist/sweep-single.html):
+// no online play, no service worker. Built by tools/build-single.mjs.
+
+
+
+startApp({ storage: createStorage(), online: null });
+
+}
+})();
+</script>
+</body>
+</html>

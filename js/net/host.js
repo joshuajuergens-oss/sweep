@@ -1,0 +1,250 @@
+// The online room, host side. The host device is the only place the full game
+// state exists. Guests send actions; the host checks every one with the engine
+// (the seat comes from the connection, never from the message) and then sends
+// each guest ONLY that guest's own view. Nothing else ever leaves this device.
+import { createMatch } from '../engine.js';
+import { Table } from '../table.js';
+import { pickBotNames } from '../bots.js';
+import { makeRoomCode } from './transport.js';
+
+export const PROTOCOL = 1;
+export const NET_TIMING = { pingMs: 2500, deadMs: 9000, checkMs: 2000, retryMs: 2000, helloMs: 8000 };
+
+export function randomToken() {
+  const a = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(a);
+  else for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
+  return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+export const cleanName = (name, fallback) => String(name === undefined || name === null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 24) || fallback;
+
+// Only well-formed actions reach the engine; unknown fields are dropped.
+export function cleanAction(a) {
+  if (!a || typeof a !== 'object') return null;
+  const int = x => (Number.isInteger(x) ? x : null);
+  if (a.type === 'play') return { type: 'play', rank: int(a.rank), count: int(a.count) };
+  if (a.type === 'pickup') return { type: 'pickup', rank: int(a.rank) };
+  if (a.type === 'flip') return { type: 'flip', index: int(a.index) };
+  if (a.type === 'add') return { type: 'add', count: int(a.count) };
+  return null;
+}
+
+export class HostRoom {
+  // makeTransport(): a fresh transport. save(snapshot|null): keeps the room on this device.
+  // saved: a snapshot from save() to bring a room back after a reload.
+  constructor({ makeTransport, name = 'Host', n = 4, level = 'expert', speed = 'normal', save, saved, onUpdate, timing, rng, botDelayMs = null, botBudgetMs }) {
+    this.makeTransport = makeTransport;
+    this.save = save || (() => {});
+    this.onUpdate = onUpdate || (() => {});
+    this.timing = { ...NET_TIMING, ...timing };
+    this.rng = rng || Math.random;
+    this.botDelayMs = botDelayMs; this.botBudgetMs = botBudgetMs;
+    this.transport = null; this.table = null; this.net = 'connecting'; this.closed = false; this.error = null;
+    this.peers = new Map(); // peerId -> seat index
+    this.checkTimer = null; this.retryTimer = null; this.openTries = 0;
+    if (saved) {
+      this.code = saved.code; this.n = saved.n; this.level = saved.level; this.speed = saved.speed; this.started = !!saved.started;
+      this.resumed = true;
+      this.seats = saved.seats.map(s => ({ kind: s.kind, name: s.name, token: s.token || null, auto: !!s.auto, autoByDrop: !!s.autoByDrop, peer: null, connected: s.kind === 'host', seen: 0 }));
+      if (saved.state) this.makeTable(saved.state);
+    } else {
+      this.code = makeRoomCode(this.rng); this.n = n; this.level = level; this.speed = speed; this.started = false; this.resumed = false;
+      this.seats = [];
+      for (let i = 0; i < n; i++) this.seats.push({ kind: i ? 'open' : 'host', name: i ? '' : cleanName(name, 'Host'), token: null, auto: false, autoByDrop: false, peer: null, connected: !i, seen: 0 });
+    }
+  }
+
+  // ---- connection ----
+  async open() {
+    if (this.closed) return;
+    clearTimeout(this.retryTimer);
+    this.net = 'connecting'; this.error = null;
+    const t = this.makeTransport();
+    t.onPeerJoin(() => {});
+    t.onPeerLeave(id => this.peerLeft(id));
+    t.onMessage((id, msg) => this.receive(id, msg));
+    if (t.onDown) t.onDown(() => { if (this.transport === t) this.reopenSoon(); });
+    this.transport = t;
+    try {
+      await t.connect({ role: 'host', code: this.code });
+    } catch (e) {
+      if (this.closed || this.transport !== t) return;
+      t.close();
+      this.openTries++;
+      if (e.code === 'code-taken' && !this.resumed && !this.started && this.openTries < 8) { this.code = makeRoomCode(this.rng); return this.open(); }
+      // A room that comes back after a reload may find its old code still registered for a moment: keep trying.
+      this.net = 'offline'; this.error = e.code || 'network';
+      this.onUpdate();
+      this.reopenSoon();
+      return;
+    }
+    if (this.closed || this.transport !== t) { t.close(); return; }
+    this.openTries = 0; this.net = 'online'; this.error = null; this.everOpen = true;
+    clearInterval(this.checkTimer);
+    this.checkTimer = setInterval(() => this.checkAlive(), this.timing.checkMs);
+    this.persist(); this.onUpdate();
+  }
+  reopenSoon() {
+    if (this.closed) return;
+    if (this.transport) { try { this.transport.close(); } catch (e) { /* gone */ } }
+    for (const [id, i] of this.peers) { this.peers.delete(id); this.dropSeat(i); }
+    this.net = 'offline'; this.onUpdate();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => this.open(), this.timing.retryMs);
+  }
+  close() {
+    if (this.closed) return;
+    for (const id of this.peers.keys()) this.send(id, { t: 'bye', reason: 'closed' });
+    this.closed = true;
+    clearInterval(this.checkTimer); clearTimeout(this.retryTimer);
+    if (this.table) this.table.stop();
+    const t = this.transport;
+    setTimeout(() => { if (t) t.close(); }, 150); // let the goodbyes leave first
+    this.save(null);
+  }
+  // Stop without telling anyone and without deleting the saved room (page is going away / tests).
+  halt() {
+    this.closed = true;
+    clearInterval(this.checkTimer); clearTimeout(this.retryTimer);
+    if (this.table) this.table.stop();
+    if (this.transport) this.transport.close();
+  }
+  send(id, msg) { if (this.transport) this.transport.send(id, msg); }
+
+  // ---- seats ----
+  dropSeat(i) {
+    const s = this.seats[i];
+    if (!s || s.kind !== 'guest') return;
+    s.connected = false; s.peer = null;
+  }
+  peerLeft(id) {
+    if (!this.peers.has(id)) return;
+    const i = this.peers.get(id);
+    this.peers.delete(id);
+    if (this.seats[i].peer === id) { this.dropSeat(i); this.update(); }
+  }
+  checkAlive() {
+    const now = Date.now(); let changed = false;
+    for (const [id, i] of this.peers) {
+      if (now - this.seats[i].seen > this.timing.deadMs) { this.peers.delete(id); if (this.seats[i].peer === id) { this.dropSeat(i); changed = true; } }
+    }
+    if (changed) this.update();
+  }
+  bind(id, i) {
+    const s = this.seats[i];
+    if (s.peer && s.peer !== id) { this.send(s.peer, { t: 'bye', reason: 'replaced' }); this.peers.delete(s.peer); }
+    s.peer = id; s.connected = true; s.seen = Date.now();
+    this.peers.set(id, i);
+    if (s.auto && s.autoByDrop) this.applyAuto(i, false); // they are back: the bot steps aside
+    this.send(id, { t: 'welcome', v: PROTOCOL, seat: i, token: s.token, code: this.code });
+    this.update();
+  }
+  receive(id, msg) {
+    if (this.closed || !msg || typeof msg !== 'object') return;
+    const known = this.peers.has(id), seat = known ? this.peers.get(id) : -1;
+    if (known) this.seats[seat].seen = Date.now();
+    if (msg.t === 'ping') { this.send(id, { t: 'pong' }); return; }
+    if (msg.t === 'hello') {
+      const token = typeof msg.token === 'string' ? msg.token : null;
+      const back = token ? this.seats.findIndex(s => s.kind === 'guest' && s.token === token) : -1;
+      if (back >= 0) return this.bind(id, back);
+      if (known) return this.bind(id, seat);
+      if (this.started) return this.send(id, { t: 'error', code: 'started' });
+      const free = this.seats.findIndex(s => s.kind === 'open');
+      if (free < 0) return this.send(id, { t: 'error', code: 'full' });
+      Object.assign(this.seats[free], { kind: 'guest', name: cleanName(msg.name, 'Player ' + (free + 1)), token: randomToken(), auto: false, autoByDrop: false });
+      return this.bind(id, free);
+    }
+    if (!known) { this.send(id, { t: 'error', code: 'not-joined' }); return; }
+    if (msg.t === 'leave') {
+      this.peers.delete(id);
+      const s = this.seats[seat];
+      if (!this.started) Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false });
+      else { this.dropSeat(seat); s.token = null; this.applyAuto(seat, true); s.autoByDrop = false; s.left = true; }
+      this.update();
+      return;
+    }
+    if (msg.t === 'act') {
+      let res;
+      if (!this.started || !this.table) res = { ok: false, error: 'not-started' };
+      else if (this.seats[seat].auto) res = { ok: false, error: 'bot-is-playing' };
+      else {
+        const action = cleanAction(msg.action);
+        res = action ? this.table.act(seat, action) : { ok: false, error: 'bad-action' };
+      }
+      if (!res.ok) { this.send(id, { t: 'error', code: 'rejected', reason: res.error }); this.sendState(seat); }
+    }
+  }
+
+  // ---- what guests are told ----
+  roomInfo() {
+    return {
+      code: this.code, n: this.n, level: this.level, speed: this.speed, started: this.started, net: this.net,
+      seats: this.seats.map(s => ({ name: s.name, kind: s.kind, connected: s.kind === 'host' || (s.kind === 'guest' && s.connected), auto: !!s.auto })),
+    };
+  }
+  sendState(i) {
+    const s = this.seats[i];
+    if (s.kind !== 'guest' || !s.peer) return;
+    // table.view(i) is the ONLY game data a guest gets: built for seat i by engine.viewFor.
+    this.send(s.peer, { t: 'state', seat: i, room: this.roomInfo(), view: this.table ? this.table.view(i) : null });
+  }
+  update() {
+    if (this.closed) return;
+    for (let i = 0; i < this.seats.length; i++) this.sendState(i);
+    this.persist();
+    this.onUpdate();
+  }
+  persist() {
+    if (this.closed) return;
+    this.save({
+      v: 1, at: Date.now(), code: this.code, n: this.n, level: this.level, speed: this.speed, started: this.started,
+      seats: this.seats.map(s => ({ kind: s.kind, name: s.name, token: s.token, auto: s.auto, autoByDrop: s.autoByDrop })),
+      state: this.table ? this.table.state : null,
+    });
+  }
+
+  // ---- the game ----
+  makeTable(state) {
+    if (this.table) this.table.stop();
+    this.table = new Table({
+      state, level: this.level, speed: this.speed, rng: this.rng, delayMs: this.botDelayMs, budgetMs: this.botBudgetMs,
+      auto: this.seats.map(s => s.kind === 'bot' || !!s.auto),
+      onChange: () => this.update(),
+    });
+    this.table.schedule();
+  }
+  newMatch() {
+    const state = createMatch({
+      players: this.seats.map(s => ({ name: s.name, bot: s.kind === 'bot' })),
+      id: 'm' + Date.now() + '-' + randomToken().slice(0, 6),
+      seed: Math.floor(this.rng() * 4294967296),
+    });
+    this.makeTable(state);
+    this.update();
+  }
+  start() {
+    if (this.started) return;
+    const taken = this.seats.map(s => s.name);
+    const names = pickBotNames(this.seats.filter(s => s.kind === 'open').length, this.rng, taken);
+    for (const s of this.seats) if (s.kind === 'open') { s.kind = 'bot'; s.name = names.shift() || 'Bot'; }
+    this.started = true;
+    this.newMatch();
+  }
+  again() { if (this.started && this.table && this.table.state.phase === 'matchEnd') this.newMatch(); }
+  view() { return this.table ? this.table.view(0) : null; }
+  act(action) { return this.table ? this.table.act(0, action) : { ok: false, error: 'not-started' }; }
+  nextRound() { return this.table ? this.table.nextRound() : { ok: false }; }
+  applyAuto(i, on) {
+    const s = this.seats[i];
+    s.auto = !!on; s.autoByDrop = !!on && !s.connected;
+    if (this.table) this.table.setAuto(i, s.kind === 'bot' || s.auto);
+  }
+  // Host hands a guest's seat to a bot, or back.
+  setAuto(i, on) {
+    const s = this.seats[i];
+    if (!s || s.kind !== 'guest' || !this.started || (s.left && !on)) return;
+    this.applyAuto(i, on);
+    this.update();
+  }
+}
