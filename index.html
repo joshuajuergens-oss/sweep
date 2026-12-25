@@ -136,6 +136,55 @@ details li{margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .gh{position:fixed;z-index:8;pointer-events:none}.gh .card{width:84px;height:118px;border-radius:12px}.gh .card .r{font-size:44px}.gh .card .s{font-size:30px}
 @media (max-height:700px){.card{width:48px;height:68px}.card .r{font-size:21px}.slot{width:48px;height:78px}.slot.empty{height:68px}#pile .card.top{width:72px;height:100px}#log{display:none}#hand{max-height:22vh}#pile{min-height:104px}#pile .emptyp{width:72px;height:100px}}
+
+/* iPad / tablet */
+@media (min-width:744px) and (min-height:600px){
+#app{max-width:1100px;padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right))}
+header{padding-bottom:10px}header h1{font-size:28px}header .rd{font-size:18px}
+.ib{height:48px;min-width:56px;font-size:18px;border-radius:14px}
+#opp{flex-wrap:wrap;justify-content:center;overflow:visible;gap:12px;padding-bottom:12px}
+.seat,.lg .seat{min-width:150px;font-size:16px;padding:9px 13px;border-radius:16px}
+.seat .nm{font-size:18px}.lg .seat .nm{font-size:20px}.seat .sc{font-size:19px}.lg .seat .sc{font-size:24px}
+.mini,.lg .mini{width:28px;height:39px;font-size:16px;border-radius:5px}.seat .ups{gap:4px;margin-top:5px}
+.card,.lg .card,.lg #hand .card,.lg #stacks .card{width:74px;height:104px;border-radius:11px}
+.card .r,.lg .card .r,.lg #stacks .card .r{font-size:36px}.card .s,.lg .card .s,.lg #stacks .card .s{font-size:25px}
+.lg .card,.lg #hand .card,.lg #stacks .card{width:84px;height:118px}.lg .card .r,.lg #stacks .card .r{font-size:46px}.lg .card .s,.lg #stacks .card .s{font-size:28px}
+.card .cn,.lg .card .cn{min-width:30px;height:30px;font-size:17px;border-radius:15px;top:-11px;right:-11px}
+.card.sel{transform:translateY(-12px)}
+.slot{width:74px;height:116px}.slot .card.back{top:12px}.slot.empty{height:104px;margin-top:12px}
+.lg .slot{width:84px;height:130px}.lg .slot .card.back{top:12px}.lg .slot.empty{height:118px;margin-top:12px}
+#pile{min-height:0;gap:20px}
+#pile .card.top,#pile .emptyp,.lg #pile .card.top,.lg #pile .emptyp{width:136px;height:190px;border-radius:18px}
+#pile .card.top .r,.lg #pile .card.top .r{font-size:76px}#pile .card.top .s,.lg #pile .card.top .s{font-size:48px}
+.lg #pile .card.top,.lg #pile .emptyp{width:150px;height:210px}.lg #pile .card.top .r{font-size:88px}
+#pile .emptyp{font-size:18px}
+#pile .card.small,.lg #pile .card.small{width:50px;height:34px}#pile .card.small .r,.lg #pile .card.small .r{font-size:18px}#pile .card.small .s{font-size:14px}
+#pile .pc{font-size:17px}.lg #pile .pc{font-size:20px}
+.seeall,.lg .seeall{height:46px;font-size:17px;padding:0 16px;border-radius:12px}
+#rule{font-size:20px}.lg #rule{font-size:23px}
+#log{display:block;font-size:16px}.lg #log{display:none}
+#table,.lg #table{flex:1 1 0;overflow:hidden;padding:4px 0;gap:10px}
+#mine,.lg #mine{flex:none;padding:12px 16px 14px;border-radius:22px}
+#mine .row1{font-size:18px}.lg #mine .row1{font-size:21px}
+#stacks,.lg #stacks{gap:16px;margin-bottom:8px}
+#hand,.lg #hand{flex:none;gap:18px 10px;padding-top:14px;max-height:34vh}
+#act,.lg #act{gap:12px;margin-top:14px}
+#act button,.lg #act button{height:60px;font-size:20px;border-radius:16px}
+.box{width:min(560px,100%);padding:28px}.box h2{font-size:36px}.box p,.box label,.seg button,.ghost,.txt{font-size:18px}
+.seg button{height:52px}.big{height:60px;font-size:21px}.ghost{height:52px}.txt{height:52px}
+table{font-size:18px}details{font-size:16px}
+.pilegrid .card,.lg .pilegrid .card{width:66px;height:92px}
+.gh .card{width:136px;height:190px;border-radius:18px}.gh .card .r{font-size:76px}.gh .card .s{font-size:48px}
+}
+/* iPad sideways: table on the left, your cards on the right */
+@media (min-width:1000px) and (min-height:600px) and (orientation:landscape){
+#app{max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:22px}
+header,#opp{grid-column:1/-1}
+#table,.lg #table{grid-column:1;grid-row:3;justify-content:center}
+#mine,.lg #mine{grid-column:2;grid-row:3;min-height:0;display:flex}
+#hand,.lg #hand{flex:1 1 0;max-height:none;min-height:0;align-content:flex-start}
+#opp{padding-bottom:10px}
+}
 </style>
 </head>
 <body>
