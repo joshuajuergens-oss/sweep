@@ -68,6 +68,7 @@ export function makeBridge() {
         t.onMessage((from, msg) => { inbox[label].push(msg); send('message', [from, msg]); });
         t.onPeerJoin(id => send('join', [id]));
         t.onPeerLeave(id => send('leave', [id]));
+        t.onStatus(status => send('status', [status]));
         try { await t.connect({ role: call.role, code: call.code }); return { ok: true }; } catch (e) { st.transports.delete(call.tid); return { error: e.code || 'network' }; }
       }
       const t = st.transports.get(call.tid);
@@ -82,8 +83,14 @@ export function makeBridge() {
 // Layout checks used on every device: nothing sticks out of the screen and your cards are at the bottom.
 export async function layoutProblems(page) {
   return page.evaluate(async () => {
-    // let a running card animation finish first: a card in flight is not where it will rest
-    if (document.getAnimations) await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})));
+    // Let running card animations finish first: a card in flight is not where it will rest. A bot may
+    // play (and start a new animation) while we wait, so look again until none is running; everything
+    // below then measures in one go with no await, so nothing can move in between.
+    for (let i = 0; i < 100 && document.getAnimations; i++) {
+      const running = document.getAnimations().filter(a => a.playState === 'running' || a.playState === 'pending');
+      if (!running.length) break;
+      await Promise.all(running.map(a => a.finished.catch(() => {})));
+    }
     const out = [], W = innerWidth, H = innerHeight, de = document.documentElement;
     if (de.scrollWidth > W + 1) out.push(`page is wider than the screen (${de.scrollWidth} > ${W})`);
     if (de.scrollHeight > H + 1) out.push(`page is taller than the screen (${de.scrollHeight} > ${H})`);

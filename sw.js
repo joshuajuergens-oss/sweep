@@ -2,7 +2,7 @@
 // with no connection. Strategy: try the network first (so a new version shows
 // up at once), fall back to the saved copy when offline.
 // Bump CACHE whenever the file list below changes.
-const CACHE = 'sweep-v2-2';
+const CACHE = 'sweep-v2-3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/sweep.css',
   'js/main.js', 'js/app.js', 'js/ui.js', 'js/engine.js', 'js/bots.js', 'js/table.js', 'js/storage.js', 'js/online.js',

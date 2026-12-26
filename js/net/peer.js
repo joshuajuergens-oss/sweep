@@ -26,10 +26,15 @@ export function loadPeerJs() {
 
 const errorCode = type => (type === 'peer-unavailable' ? 'no-room' : type === 'unavailable-id' ? 'code-taken' : 'network');
 
-export function makePeerTransport({ timeoutMs = 20000, peerOptions = {} } = {}) {
+// How long a host waits before each new try to reach the broker after losing it: 1, 2, 4, 8, then
+// every 15 seconds. Never without a pause: the public broker is free and shared.
+export const BROKER_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+
+export function makePeerTransport({ timeoutMs = 20000, peerOptions = {}, backoffMs = BROKER_BACKOFF_MS } = {}) {
   const em = makeEmitter();
   const conns = new Map(); // peerId -> DataConnection
   let peer = null, role = null, closed = false, ready = false;
+  let brokerUp = false, retryTimer = null, retries = 0;
 
   function wire(conn, id) {
     conn.on('data', data => { if (!closed) em.emit('message', id, data); });
@@ -41,6 +46,34 @@ export function makePeerTransport({ timeoutMs = 20000, peerOptions = {} } = {}) 
     conn.on('close', gone);
     conn.on('error', gone);
   }
+
+  // The host lost the broker (internet gone, broker restarted). The direct links to the guests
+  // stay up, so the game goes on; only newcomers and rejoiners cannot find the room. Say so once
+  // (onStatus 'offline'), then try again after a pause that grows. There is never more than one
+  // try waiting, and close() cancels it. A guest does not need the broker once it is connected.
+  function brokerLost() {
+    if (closed || !ready || role !== 'host') return;
+    if (brokerUp) { brokerUp = false; em.emit('status', 'offline'); }
+    if (retryTimer !== null) return;
+    const wait = backoffMs[Math.min(retries, backoffMs.length - 1)];
+    retries++;
+    retryTimer = setTimeout(tryBroker, wait);
+  }
+  function tryBroker() {
+    retryTimer = null;
+    if (closed || brokerUp || !peer || peer.destroyed) return;
+    if (!peer.disconnected) return; // a try is already under way: its result calls brokerLost() or brokerBack()
+    try { peer.reconnect(); } catch (e) { em.emit('down'); }
+  }
+  function brokerBack() {
+    clearTimeout(retryTimer); retryTimer = null; retries = 0;
+    if (closed || brokerUp) return;
+    brokerUp = true;
+    em.emit('status', 'online');
+  }
+  // The device says the internet is back: do not sit out the rest of a long pause.
+  const onOnline = () => { if (!closed && ready && !brokerUp && retryTimer !== null) { clearTimeout(retryTimer); retries = 0; retryTimer = setTimeout(tryBroker, 250); } };
+  const canListen = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
 
   return {
     async connect(o) {
@@ -54,26 +87,29 @@ export function makePeerTransport({ timeoutMs = 20000, peerOptions = {} } = {}) 
         peer = role === 'host' ? new Peer(PEER_PREFIX + o.code, { debug: 0, ...peerOptions }) : new Peer({ debug: 0, ...peerOptions });
         peer.on('error', err => {
           if (!settled) return done(transportError(errorCode(err && err.type), String((err && err.message) || err)));
-          // after we are up: losing the broker is survivable (direct links stay); anything fatal ends the transport
-          if (err && (err.type === 'network' || err.type === 'peer-unavailable' || err.type === 'disconnected')) return;
-          if (!closed) em.emit('down');
+          // After we are up, an error by itself ends nothing: losing the broker is followed by
+          // 'disconnected' (handled below, the direct links stay), and anything fatal by 'close'.
         });
-        peer.on('disconnected', () => { if (!closed && ready && peer && !peer.destroyed) { try { peer.reconnect(); } catch (e) { em.emit('down'); } } });
+        peer.on('disconnected', () => brokerLost());
         peer.on('close', () => { if (!closed && ready) em.emit('down'); });
         if (role === 'host') {
-          peer.on('open', () => done());
+          peer.on('open', () => { if (!settled) { brokerUp = true; done(); } else brokerBack(); });
           peer.on('connection', conn => {
             const id = conn.peer + '/' + (conn.connectionId || Math.random().toString(36).slice(2));
             conn.on('open', () => { conns.set(id, conn); wire(conn, id); if (!closed) em.emit('join', id); });
           });
         } else {
+          let dialled = false;
           peer.on('open', () => {
+            if (dialled) return;
+            dialled = true;
             const conn = peer.connect(PEER_PREFIX + o.code, { reliable: true, serialization: 'json' });
             conn.on('open', () => { conns.set('host', conn); wire(conn, 'host'); done(); if (!closed) em.emit('join', 'host'); });
             conn.on('error', err => done(transportError('network', String((err && err.message) || err))));
           });
         }
       }).catch(err => { this.close(); throw err; });
+      if (canListen) window.addEventListener('online', onOnline);
     },
     send(to, msg) {
       const conn = conns.get(to);
@@ -83,9 +119,12 @@ export function makePeerTransport({ timeoutMs = 20000, peerOptions = {} } = {}) 
     onPeerJoin(fn) { em.on('join', fn); },
     onPeerLeave(fn) { em.on('leave', fn); },
     onDown(fn) { em.on('down', fn); },
+    onStatus(fn) { em.on('status', fn); },
     close() {
       if (closed) return;
       closed = true;
+      clearTimeout(retryTimer); retryTimer = null;
+      if (canListen) window.removeEventListener('online', onOnline);
       for (const c of conns.values()) { try { c.close(); } catch (e) { /* already gone */ } }
       conns.clear();
       if (peer) { try { peer.destroy(); } catch (e) { /* already gone */ } }

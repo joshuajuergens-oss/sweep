@@ -74,8 +74,9 @@ export function createOnline({ storage }) {
       else {
         if (!s.connected) { dot = ''; st = 'Away'; }
         if (s.auto) { dot = 'bot'; st = s.connected ? 'Bot is playing' : 'Away, bot is playing'; }
+        if (s.left) { dot = 'bot'; st = 'Left, bot is playing'; }
         if (controls === 'lobby') btn = `<button data-kick="${i}" aria-label="Remove ${esc(s.name)}">Remove</button>`;
-        else if (controls) btn = s.auto ? `<button data-auto="0" data-seat="${i}">Give seat back</button>` : `<button data-auto="1" data-seat="${i}">Let a bot play</button>`;
+        else if (controls && !s.left) btn = s.auto ? `<button data-auto="0" data-seat="${i}">Give seat back</button>` : `<button data-auto="1" data-seat="${i}">Let a bot play</button>`;
       }
       const name = s.kind === 'open' ? '<span style="color:var(--dim)">Nobody yet</span>' : esc(s.name) + you;
       return `<tr class="${i === info.mySeat ? 'me' : ''}"><td><span class="dot ${dot}"></span>${name}</td><td class="st">${st}</td>${controls ? `<td class="n">${btn}</td>` : ''}</tr>`;

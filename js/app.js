@@ -103,7 +103,7 @@ export function startApp({ storage, online = null }) {
   // ---- drawing ----
   function sessionUpdate() { ui.busy = false; clearTimeout(busyTimer); refresh(); }
   function seatExtras(view, info) {
-    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false };
+    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false, locked: false };
     if (!info || !info.room) return out;
     const seats = info.room.seats;
     out.roundLabel = `Round ${view.round}/${view.rounds} · ${info.code}`;
@@ -113,6 +113,7 @@ export function startApp({ storage, online = null }) {
       else if (!s.connected) out.seatTags[i] = { text: 'away', off: true };
     });
     const t = seats[view.turn], mine = seats[view.seat];
+    out.locked = !!(mine && mine.auto); // the host gave my seat to a bot: my buttons are off until I get it back
     // Notices are kept to one short line (long names are shortened with …) so they always fit under the pile on a phone.
     if (info.isHost && info.status !== 'online') out.notice = '<span class="warn" title="Others can\'t join or reconnect until the game service is back.">No connection: others can\'t rejoin. Retrying…</span>';
     else if (mine && mine.auto) { out.notice = '<span>A bot is playing for you. Ask the host for your seat back.</span>'; out.solo = true; }
@@ -237,7 +238,9 @@ export function startApp({ storage, online = null }) {
   // ---- playing ----
   const myTurnView = () => {
     const v = session && !ui.busy ? session.view() : null;
-    return v && v.phase === 'play' && v.turn === v.seat ? v : null;
+    if (!v || v.phase !== 'play' || v.turn !== v.seat) return null;
+    const info = session.info(), mine = info && info.room && info.room.seats[v.seat];
+    return mine && mine.auto ? null : v; // a bot is playing my seat
   };
   function doAct(action) {
     Object.assign(ui, { sel: null, hintOn: false, hint: null });

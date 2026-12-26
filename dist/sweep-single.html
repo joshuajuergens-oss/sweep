@@ -207,6 +207,11 @@ header{padding-bottom:4px}
 .seat .tg{font-style:normal;font-weight:500;font-size:11px;color:var(--dim);border:1px solid #ffffff30;border-radius:6px;padding:0 4px;margin-left:5px;white-space:nowrap;vertical-align:1px}
 .seat .tg.off{color:#ffb4a8;border-color:#ffb4a866}
 .seat.off{opacity:.6}
+/* a long player name (up to 24 letters) never makes a seat wider than the screen: it is cut with an ellipsis */
+.seat{max-width:min(260px,62vw)}
+.seat .nm>.who{display:flex;align-items:baseline;min-width:0}
+.seat .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .tg,.seat .sc{flex:none}
 #netbar{display:none;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:500;text-align:center;color:var(--ink);max-width:100%}
 #netbar.show{display:flex}
 #table.solo #rule,#table.solo #log{display:none}
@@ -219,6 +224,7 @@ header{padding-bottom:4px}
 #netbar button{flex:none;height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* phones: while a notice shows, the pile is drawn smaller so notice + button always fit above your cards */
 @media (max-width:743px),(max-height:599px){
+.seat .nm>.who{max-width:6.5em}
 #table.note #pile{min-height:0;gap:10px}
 #table.note #pile .under{display:none}
 #table.note #pile .card.top,#table.note #pile .emptyp{width:50px;height:70px;border-radius:9px;border-width:2px;box-shadow:0 0 0 3px #f2c14e33,0 4px 10px #0006}
@@ -235,6 +241,8 @@ header{padding-bottom:4px}
 .share button{flex:none;height:46px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff14;padding:0 14px;font-weight:700;font-size:15px}
 .txt.codein{text-transform:uppercase;letter-spacing:.3em;font-weight:800;font-size:22px;text-align:center}
 .seats td{vertical-align:middle}
+/* the name column takes the room that is left and cuts a long name with an ellipsis, so the list never gets wider than the screen */
+.seats{width:100%}.seats td:first-child{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seats .st{color:var(--dim);font-size:13px;white-space:nowrap}
 .seats .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8f86;margin-right:7px}
 .seats .dot.on{background:#5fe08f}.seats .dot.bot{background:var(--gold)}.seats .dot.open{background:none;border:1px dashed #ffffff60}
@@ -846,10 +854,11 @@ function toast() { const e = $('toast'); e.classList.add('show'); setTimeout(() 
 // ---- the table ----
 // view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
 //   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line),
-//   solo: the notice replaces the rule line even on your own turn}
+//   solo: the notice replaces the rule line even on your own turn,
+//   locked: a bot is playing this seat for now, so the buttons are off}
 function renderTable(view, ui) {
   const me = view.players[view.seat], pile = view.pile, t = topRank(pile), rl = runLength(pile);
-  const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy;
+  const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy && !ui.locked;
   const follow = view.follow && view.follow.seat === view.seat ? view.follow : null;
   const legal = r => isLegal(pile, r), sel = ui.sel, h = canAct ? ui.hint : null;
   const tags = ui.seatTags || {};
@@ -857,7 +866,7 @@ function renderTable(view, ui) {
   $('rd').textContent = ui.roundLabel || `Round ${view.round} of ${view.rounds}`;
   $('opp').innerHTML = otherSeats(view).map(i => {
     const p = view.players[i], tag = tags[i], left = cardsLeft(p);
-    return `<div class="seat${view.turn === i && playing ? ' on' : ''}${tag && tag.off ? ' off' : ''}" data-seat="${i}"><div class="nm"><span>${esc(p.name)}${tag ? `<i class="tg${tag.off ? ' off' : ''}">${esc(tag.text)}</i>` : ''}</span><span class="sc">${p.score}</span></div>
+    return `<div class="seat${view.turn === i && playing ? ' on' : ''}${tag && tag.off ? ' off' : ''}" data-seat="${i}"><div class="nm"><span class="who"><span class="nmt">${esc(p.name)}</span>${tag ? `<i class="tg${tag.off ? ' off' : ''}">${esc(tag.text)}</i>` : ''}</span><span class="sc">${p.score}</span></div>
     <div class="ct">${p.handCount} in hand · ${left} left</div>
     <div class="ups">${p.up.map((u, k) => (u ? `<div class="mini${isRed(u.s) ? ' red' : ''}">${rankName(u.r)}</div>` : p.down[k] ? '<div class="mini back"></div>' : '<div class="mini gone"></div>')).join('')}<span class="lft">${left} left</span></div></div>`;
   }).join('');
@@ -887,7 +896,7 @@ function renderTable(view, ui) {
   $('stacks').innerHTML = me.up.map((u, i) => {
     const d = me.down[i];
     if (!u && !d) return '<div class="slot empty"></div>';
-    const canFlip = myTurn && !u && d;
+    const canFlip = myTurn && !ui.locked && !u && d;
     const back = d ? `<div class="card back${canFlip ? ' glow' : ''}${h && h.type === 'flip' && canFlip ? ' hint' : ''}" data-down="${i}" role="button" aria-label="Flip face-down card"></div>` : '';
     const upc = u ? cardHTML(u, `up${sel && sel.r === u.r ? ' sel' : ''}${hintRank === u.r ? ' hint' : ''}`, `data-r="${u.r}" role="button"`) : '';
     return `<div class="slot">${back}${upc}</div>`;
@@ -904,13 +913,13 @@ function renderTable(view, ui) {
   const play = $('play');
   play.disabled = !canAct || !sel;
   play.classList.toggle('pk', !!(sel && sel.pick));
-  play.textContent = !myTurn ? 'Waiting…' : ui.busy ? 'Sending…' : sel ? (sel.pick ? `Put ${rankName(sel.r)} down, pick up ${pile.length + 1}` : `Play ${manyText(sel.k, sel.r)}`) : 'Tap a card';
+  play.textContent = !myTurn ? 'Waiting…' : ui.locked ? 'A bot is playing' : ui.busy ? 'Sending…' : sel ? (sel.pick ? `Put ${rankName(sel.r)} down, pick up ${pile.length + 1}` : `Play ${manyText(sel.k, sel.r)}`) : 'Tap a card';
   $('minus').style.display = $('plus').style.display = sel && !sel.pick && tot > 1 ? '' : 'none';
   $('minus').disabled = !sel || sel.k <= 1;
   $('plus').disabled = !sel || sel.k >= tot;
   $('hint').disabled = !canAct;
   $('hint').textContent = follow ? 'Done' : 'Hint';
-  if (follow && sel && myTurn && !ui.busy) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
+  if (follow && sel && canAct) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
 }
 
 // ---- pieces of the pop-up screens ----
@@ -1051,7 +1060,7 @@ function startApp({ storage, online = null }) {
   // ---- drawing ----
   function sessionUpdate() { ui.busy = false; clearTimeout(busyTimer); refresh(); }
   function seatExtras(view, info) {
-    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false };
+    const out = { roundLabel: '', seatTags: {}, notice: '', solo: false, locked: false };
     if (!info || !info.room) return out;
     const seats = info.room.seats;
     out.roundLabel = `Round ${view.round}/${view.rounds} · ${info.code}`;
@@ -1061,6 +1070,7 @@ function startApp({ storage, online = null }) {
       else if (!s.connected) out.seatTags[i] = { text: 'away', off: true };
     });
     const t = seats[view.turn], mine = seats[view.seat];
+    out.locked = !!(mine && mine.auto); // the host gave my seat to a bot: my buttons are off until I get it back
     // Notices are kept to one short line (long names are shortened with …) so they always fit under the pile on a phone.
     if (info.isHost && info.status !== 'online') out.notice = '<span class="warn" title="Others can\'t join or reconnect until the game service is back.">No connection: others can\'t rejoin. Retrying…</span>';
     else if (mine && mine.auto) { out.notice = '<span>A bot is playing for you. Ask the host for your seat back.</span>'; out.solo = true; }
@@ -1185,7 +1195,9 @@ function startApp({ storage, online = null }) {
   // ---- playing ----
   const myTurnView = () => {
     const v = session && !ui.busy ? session.view() : null;
-    return v && v.phase === 'play' && v.turn === v.seat ? v : null;
+    if (!v || v.phase !== 'play' || v.turn !== v.seat) return null;
+    const info = session.info(), mine = info && info.room && info.room.seats[v.seat];
+    return mine && mine.auto ? null : v; // a bot is playing my seat
   };
   function doAct(action) {
     Object.assign(ui, { sel: null, hintOn: false, hint: null });

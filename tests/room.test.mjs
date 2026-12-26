@@ -452,7 +452,7 @@ test('lobby: the host can remove a guest (also one who vanished); the seat opens
   await until(() => !host.seats[bobSeat].connected, 'Bob to show as away');
   assert.equal(host.roomInfo().seats[bobSeat].kind, 'guest');
   host.kick(bobSeat);
-  assert.deepEqual(host.roomInfo().seats[bobSeat], { name: '', kind: 'open', connected: false, auto: false });
+  assert.deepEqual(host.roomInfo().seats[bobSeat], { name: '', kind: 'open', connected: false, auto: false, left: false });
   const cy = w.makeGuest('Cy', host.code);
   await until(() => cy.status === 'online');
   assert.equal(cy.seat, bobSeat, 'the freed seat can be taken');
@@ -483,4 +483,89 @@ test('online deals use fresh crypto numbers, not the 32-bit seed', async t => {
   assert.equal(a.table.state.rng, b.table.state.rng);
   assert.notEqual(JSON.stringify(a.table.state.players.map(p => [p.hand, p.down, p.up])), JSON.stringify(b.table.state.players.map(p => [p.hand, p.down, p.up])));
   assert.equal(typeof a.table.entropy, 'function', 'later rounds too');
+});
+
+test('a guest leaves mid-match, the host reloads, the host taps give back: the bot keeps the seat and the game never waits', async t => {
+  const w = world(t, { n: 3 });
+  let host = w.makeHost(); await host.open();
+  const ann = w.makeGuest('Ann', host.code);
+  await until(() => ann.status === 'online');
+  host.start(); await until(() => ann.view());
+  ann.leave();
+  await until(() => host.seats[1].left === true);
+  // everyone is told the seat is gone for good (the Menu shows "Left, bot is playing" and no button)
+  assert.deepEqual(host.roomInfo().seats[1], { name: 'Ann', kind: 'guest', connected: false, auto: true, left: true });
+  assert.equal(w.saved.seats[1].left, true, 'the left flag is saved');
+  assert.equal(w.saved.seats[1].token, null);
+  const saved = JSON.parse(JSON.stringify(w.saved));
+  host.halt();
+  host = w.makeHost(saved); await host.open();
+  assert.equal(host.seats[1].left, true); assert.equal(host.seats[1].auto, true); assert.equal(host.table.auto[1], true);
+  assert.equal(host.roomInfo().seats[1].left, true);
+  host.setAuto(1, false); // the host taps "Give seat back" (or pokes at it from the console)
+  assert.equal(host.seats[1].auto, true, 'still the bot: nobody holds a ticket for this seat');
+  assert.equal(host.table.auto[1], true);
+  await playRound(host, []);
+  assert.equal(host.table.state.phase, 'roundEnd', 'the round finished: nobody waited for Ann');
+  // a save made by the previous version (no left flag, but a started seat with no ticket) is read the same way
+  const older = JSON.parse(JSON.stringify(saved));
+  delete older.seats[1].left; older.seats[1].auto = false;
+  host.halt();
+  const h2 = w.makeHost(older);
+  assert.equal(h2.seats[1].left, true); assert.equal(h2.seats[1].auto, true);
+  // an ordinary away guest is NOT marked as left
+  const w2 = world(t, { n: 3 });
+  const hostB = w2.makeHost(); await hostB.open();
+  const bob = w2.makeGuest('Bob', hostB.code);
+  await until(() => bob.status === 'online');
+  hostB.start(); await until(() => bob.view());
+  bob.halt();
+  await until(() => hostB.seats[1].connected === false);
+  hostB.setAuto(1, true);
+  const h3 = w2.makeHost(JSON.parse(JSON.stringify(w2.saved)));
+  assert.equal(h3.seats[1].left, false); assert.ok(h3.seats[1].token);
+  assert.equal(h3.roomInfo().seats[1].left, false);
+  w.stop(); w2.stop();
+});
+
+test('the host loses the game service (front door shut): nobody is dropped, play goes on, newcomers wait, and it recovers with the same code', async t => {
+  const w = world(t, { n: 4 });
+  const host = w.makeHost(); await host.open();
+  let updates = 0; host.onUpdate = () => { updates++; };
+  const ann = w.makeGuest('Ann', host.code);
+  await until(() => ann.status === 'online');
+  w.hub.setFrontDoor(host.code, false);
+  await until(() => host.net === 'offline', 'the host to notice');
+  assert.equal(host.error, 'network'); assert.equal(host.roomInfo().net, 'offline');
+  assert.ok(updates > 0, 'the screen is told, so the warning shows');
+  assert.equal(host.seats[1].connected, true, 'Ann is still connected');
+  // a newcomer cannot get in while it is down, and is told why
+  const bob = w.makeGuest('Bob', host.code);
+  await until(() => bob.status === 'ended');
+  assert.equal(bob.error, 'network');
+  // the guest who is in stays in, well past the heartbeat limit, and can play
+  await sleep(FAST.deadMs * 2);
+  assert.equal(ann.status, 'online'); assert.equal(host.seats[1].connected, true);
+  host.start(); await until(() => ann.view());
+  assert.equal(ann.room.net, 'offline');
+  for (let i = 0; i < 8 && host.table.state.phase === 'play'; i++) {
+    const seq = host.table.state.seq;
+    await until(() => ann.view().seq === host.table.state.seq);
+    playTurn(host, [ann]);
+    await until(() => host.table.state.seq !== seq || host.table.state.phase !== 'play', 'a move while the service is down');
+  }
+  assert.equal(host.seats[1].connected, true);
+  // Ann's link breaks while it is down: she cannot get back yet...
+  const token = w.sessions.Ann.token;
+  ann.transport.close(); ann.lost();
+  await until(() => host.seats[1].connected === false);
+  await sleep(FAST.retryMs * 5);
+  assert.equal(ann.status, 'reconnecting');
+  // ...and gets her own seat back by herself once the service returns, same code
+  const code = host.code;
+  w.hub.setFrontDoor(code, true);
+  await until(() => host.net === 'online' && host.error === null, 'the host to be back');
+  await until(() => ann.status === 'online' && host.seats[1].connected, 'Ann to rejoin');
+  assert.equal(host.code, code); assert.equal(ann.seat, 1); assert.equal(w.sessions.Ann.token, token);
+  w.stop();
 });

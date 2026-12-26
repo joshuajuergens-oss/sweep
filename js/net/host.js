@@ -52,12 +52,17 @@ export class HostRoom {
     if (saved) {
       this.code = saved.code; this.n = saved.n; this.level = saved.level; this.speed = saved.speed; this.started = !!saved.started;
       this.resumed = true;
-      this.seats = saved.seats.map(s => ({ kind: s.kind, name: s.name, token: s.token || null, auto: !!s.auto, autoByDrop: !!s.autoByDrop, peer: null, connected: s.kind === 'host', seen: 0 }));
+      this.seats = saved.seats.map(s => {
+        // "left" = this guest tapped Leave during the match: no ticket exists for the seat any more, so a bot
+        // keeps it for good. (A started game's guest seat without a ticket can only be that, also in older saves.)
+        const left = s.kind === 'guest' && (!!s.left || (this.started && !s.token));
+        return { kind: s.kind, name: s.name, token: left ? null : s.token || null, auto: left || !!s.auto, autoByDrop: !left && !!s.autoByDrop, left, peer: null, connected: s.kind === 'host', seen: 0 };
+      });
       if (saved.state) this.makeTable(saved.state);
     } else {
       this.code = makeRoomCode(this.rng); this.n = n; this.level = level; this.speed = speed; this.started = false; this.resumed = false;
       this.seats = [];
-      for (let i = 0; i < n; i++) this.seats.push({ kind: i ? 'open' : 'host', name: i ? '' : cleanName(name, 'Host'), token: null, auto: false, autoByDrop: false, peer: null, connected: !i, seen: 0 });
+      for (let i = 0; i < n; i++) this.seats.push({ kind: i ? 'open' : 'host', name: i ? '' : cleanName(name, 'Host'), token: null, auto: false, autoByDrop: false, left: false, peer: null, connected: !i, seen: 0 });
     }
   }
 
@@ -71,6 +76,16 @@ export class HostRoom {
     t.onPeerLeave(id => this.peerLeft(id));
     t.onMessage((id, msg) => this.receive(id, msg));
     if (t.onDown) t.onDown(() => { if (this.transport === t) this.reopenSoon(); });
+    // The service that lets new devices find the room went away or came back. The guests who are
+    // already in keep their direct links, so nobody is dropped: only the warning is shown.
+    if (t.onStatus) t.onStatus(status => {
+      if (this.closed || this.transport !== t || !this.everOpenThis) return;
+      const net = status === 'online' ? 'online' : 'offline';
+      if (net === this.net) return;
+      this.net = net; this.error = net === 'online' ? null : 'network';
+      this.update();
+    });
+    this.everOpenThis = false;
     this.transport = t;
     try {
       await t.connect({ role: 'host', code: this.code });
@@ -86,7 +101,7 @@ export class HostRoom {
       return;
     }
     if (this.closed || this.transport !== t) { t.close(); return; }
-    this.openTries = 0; this.net = 'online'; this.error = null; this.everOpen = true;
+    this.openTries = 0; this.net = 'online'; this.error = null; this.everOpen = true; this.everOpenThis = true;
     clearInterval(this.checkTimer);
     this.lastCheck = Date.now();
     this.checkTimer = setInterval(() => this.checkAlive(), this.timing.checkMs);
@@ -98,7 +113,9 @@ export class HostRoom {
     for (const [id, i] of this.peers) { this.peers.delete(id); this.dropSeat(i); }
     this.net = 'offline'; this.onUpdate();
     clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(() => this.open(), this.timing.retryMs);
+    // Pause longer after every failed try in a row (2, 4, 8, 16 s with the normal timing): a host with
+    // no internet must not hammer the free service.
+    this.retryTimer = setTimeout(() => this.open(), this.timing.retryMs * Math.min(2 ** Math.max(0, this.openTries - 1), 8));
   }
   close() {
     if (this.closed) return;
@@ -168,14 +185,14 @@ export class HostRoom {
       if (this.started) return this.send(id, { t: 'error', code: 'started' });
       const free = this.seats.findIndex(s => s.kind === 'open');
       if (free < 0) return this.send(id, { t: 'error', code: 'full' });
-      Object.assign(this.seats[free], { kind: 'guest', name: cleanName(msg.name, 'Player ' + (free + 1)), token: randomToken(), auto: false, autoByDrop: false });
+      Object.assign(this.seats[free], { kind: 'guest', name: cleanName(msg.name, 'Player ' + (free + 1)), token: randomToken(), auto: false, autoByDrop: false, left: false });
       return this.bind(id, free);
     }
     if (!known) { this.send(id, { t: 'error', code: 'not-joined' }); return; }
     if (msg.t === 'leave') {
       this.peers.delete(id);
       const s = this.seats[seat];
-      if (!this.started) Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false });
+      if (!this.started) Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false, auto: false, autoByDrop: false, left: false });
       else { this.dropSeat(seat); s.token = null; this.applyAuto(seat, true); s.autoByDrop = false; s.left = true; }
       this.update();
       return;
@@ -197,7 +214,7 @@ export class HostRoom {
     const s = this.seats[i];
     if (this.started || !s || s.kind !== 'guest') return;
     if (s.peer) { this.send(s.peer, { t: 'bye', reason: 'removed' }); this.peers.delete(s.peer); }
-    Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false, auto: false, autoByDrop: false });
+    Object.assign(s, { kind: 'open', name: '', token: null, peer: null, connected: false, auto: false, autoByDrop: false, left: false });
     this.update();
   }
 
@@ -205,7 +222,7 @@ export class HostRoom {
   roomInfo() {
     return {
       code: this.code, n: this.n, level: this.level, speed: this.speed, started: this.started, net: this.net,
-      seats: this.seats.map(s => ({ name: s.name, kind: s.kind, connected: s.kind === 'host' || (s.kind === 'guest' && s.connected), auto: !!s.auto })),
+      seats: this.seats.map(s => ({ name: s.name, kind: s.kind, connected: s.kind === 'host' || (s.kind === 'guest' && s.connected), auto: !!s.auto, left: !!s.left })),
     };
   }
   sendState(i) {
@@ -224,7 +241,7 @@ export class HostRoom {
     if (this.closed) return;
     this.save({
       v: 1, at: Date.now(), code: this.code, n: this.n, level: this.level, speed: this.speed, started: this.started,
-      seats: this.seats.map(s => ({ kind: s.kind, name: s.name, token: s.token, auto: s.auto, autoByDrop: s.autoByDrop })),
+      seats: this.seats.map(s => ({ kind: s.kind, name: s.name, token: s.token, auto: s.auto, autoByDrop: s.autoByDrop, left: !!s.left })),
       state: this.table ? this.table.state : null,
     });
   }
@@ -265,7 +282,8 @@ export class HostRoom {
     s.auto = !!on; s.autoByDrop = !!on && !s.connected;
     if (this.table) this.table.setAuto(i, s.kind === 'bot' || s.auto);
   }
-  // Host hands a guest's seat to a bot, or back.
+  // Host hands a guest's seat to a bot, or back. A seat whose player left for good stays with the bot:
+  // nobody holds a ticket for it, so giving it "back" would leave the game waiting forever.
   setAuto(i, on) {
     const s = this.seats[i];
     if (!s || s.kind !== 'guest' || !this.started || (s.left && !on)) return;

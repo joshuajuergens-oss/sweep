@@ -110,8 +110,26 @@ t.onMessage((peerId, msg) => {});
 t.onPeerJoin(peerId => {});
 t.onPeerLeave(peerId => {});
 t.onDown(() => {});             // optional: the whole link died
+t.onStatus(status => {});       // optional, host: 'offline' | 'online' (see below)
 t.close();
 ```
+
+`onStatus` is for a wire where finding the room and talking to the people in
+it are two separate things, as with PeerJS (broker + direct links). The
+transport reports `'offline'` when the host can no longer be FOUND (new
+players and rejoiners cannot get in) although the guests who are in are
+still connected, and `'online'` when it is back. The room (`HostRoom`) then
+drops nobody; it only sets `roomInfo().net`, which shows the host "No
+connection: others can't rejoin. Retrying…" at the table and a warning in
+the lobby. The transport does the retrying itself and must pause between
+tries: `peer.js` waits 1, 2, 4, 8, then 15 seconds (`BROKER_BACKOFF_MS`),
+keeps at most one try pending, tries at once when the device says it is back
+online, and stops in `close()`. `onDown` stays for "everything is gone, make
+me a new transport"; `HostRoom` also spaces those tries out (2, 4, 8, 16 s).
+A transport with one server connection for everything (the WebSocket example
+below) does not need `onStatus`: when the socket dies, emit `down`.
+`tests/peer.test.mjs` runs `peer.js` against a fake PeerJS whose broker can
+be cut; `LoopbackHub.setFrontDoor(code, up)` does the same for loopback tests.
 
 One transport object is one connection attempt; to reconnect the room code
 makes a new one. Heartbeats, seat tokens, reconnects and validation live
@@ -179,6 +197,9 @@ client read only its own `toGuest/<guestId>` branch.
   reconnect with its seat token; and a host that was itself asleep skips one
   check so it does not drop everybody on waking. Both are covered in
   `tests/room.test.mjs`; keep them when writing a new transport or server.
+- **Leaving for good.** A guest who taps Leave during a match gives up the
+  seat ticket; the seat is marked `left`, saved with the room, and stays
+  with a bot (the host gets no "Give seat back" button for it).
 - **Room codes** are 4 letters (about 280,000 codes). Anyone who guesses a
   code during the lobby can take an open seat; after the start nobody new
   gets in. Use longer codes (`CODE_LENGTH`) if the game is ever public.

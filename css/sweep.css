@@ -196,6 +196,11 @@ header{padding-bottom:4px}
 .seat .tg{font-style:normal;font-weight:500;font-size:11px;color:var(--dim);border:1px solid #ffffff30;border-radius:6px;padding:0 4px;margin-left:5px;white-space:nowrap;vertical-align:1px}
 .seat .tg.off{color:#ffb4a8;border-color:#ffb4a866}
 .seat.off{opacity:.6}
+/* a long player name (up to 24 letters) never makes a seat wider than the screen: it is cut with an ellipsis */
+.seat{max-width:min(260px,62vw)}
+.seat .nm>.who{display:flex;align-items:baseline;min-width:0}
+.seat .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .tg,.seat .sc{flex:none}
 #netbar{display:none;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:500;text-align:center;color:var(--ink);max-width:100%}
 #netbar.show{display:flex}
 #table.solo #rule,#table.solo #log{display:none}
@@ -208,6 +213,7 @@ header{padding-bottom:4px}
 #netbar button{flex:none;height:40px;padding:0 14px;border-radius:12px;border:1px solid #ffffff40;background:#ffffff14;font-size:15px;font-weight:700;color:var(--ink);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* phones: while a notice shows, the pile is drawn smaller so notice + button always fit above your cards */
 @media (max-width:743px),(max-height:599px){
+.seat .nm>.who{max-width:6.5em}
 #table.note #pile{min-height:0;gap:10px}
 #table.note #pile .under{display:none}
 #table.note #pile .card.top,#table.note #pile .emptyp{width:50px;height:70px;border-radius:9px;border-width:2px;box-shadow:0 0 0 3px #f2c14e33,0 4px 10px #0006}
@@ -224,6 +230,8 @@ header{padding-bottom:4px}
 .share button{flex:none;height:46px;border-radius:12px;border:1px solid #ffffff30;background:#ffffff14;padding:0 14px;font-weight:700;font-size:15px}
 .txt.codein{text-transform:uppercase;letter-spacing:.3em;font-weight:800;font-size:22px;text-align:center}
 .seats td{vertical-align:middle}
+/* the name column takes the room that is left and cuts a long name with an ellipsis, so the list never gets wider than the screen */
+.seats{width:100%}.seats td:first-child{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seats .st{color:var(--dim);font-size:13px;white-space:nowrap}
 .seats .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8f86;margin-right:7px}
 .seats .dot.on{background:#5fe08f}.seats .dot.bot{background:var(--gold)}.seats .dot.open{background:none;border:1px dashed #ffffff60}

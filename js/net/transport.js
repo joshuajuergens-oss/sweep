@@ -10,6 +10,9 @@
 //   t.onPeerJoin(peerId => ...)  // host: a guest connected.  guest: 'host' is reachable.
 //   t.onPeerLeave(peerId => ...) // host: a guest dropped.    guest: the host dropped.
 //   t.onDown(() => ...)          // optional: the whole transport died (host should connect again)
+//   t.onStatus(status => ...)    // optional, host: 'offline' = the "front door" is shut (the service
+//        that lets NEW devices find this room is unreachable) while the links to the guests who are
+//        already in stay up; 'online' = it is back. The transport retries by itself, with pauses.
 //   t.close()
 //
 // One transport object = one connection attempt. To reconnect, make a new one.
@@ -36,7 +39,7 @@ export function transportError(code, message) {
 
 // Small helper so every transport handles listeners the same way.
 export function makeEmitter() {
-  const subs = { message: [], join: [], leave: [], down: [] };
+  const subs = { message: [], join: [], leave: [], down: [], status: [] };
   return {
     on: (type, fn) => { subs[type].push(fn); },
     emit: (type, ...args) => { for (const fn of subs[type].slice()) fn(...args); },
@@ -48,6 +51,13 @@ export function makeEmitter() {
 export class LoopbackHub {
   constructor({ delayMs = 0 } = {}) { this.rooms = new Map(); this.delayMs = delayMs; this.nextId = 1; }
   later(fn) { setTimeout(fn, this.delayMs); }
+  // Tests: shut or reopen a room's "front door" (what losing the PeerJS broker does to a host):
+  // guests already in keep their links, new connections fail, the host transport reports it.
+  setFrontDoor(code, up) {
+    const room = this.rooms.get(code); if (!room || !!room.doorShut === !up) return;
+    room.doorShut = !up;
+    this.later(() => room.host.deliver('status', up ? 'online' : 'offline'));
+  }
   makeTransport() {
     const hub = this, em = makeEmitter();
     let role = null, code = null, id = null, open = false;
@@ -63,6 +73,7 @@ export class LoopbackHub {
         }
         const room = hub.rooms.get(code);
         if (!room) throw transportError('no-room');
+        if (room.doorShut) throw transportError('network');
         id = 'g' + hub.nextId++; open = true;
         room.guests.set(id, t);
         hub.later(() => { if (open && hub.rooms.get(code) === room) room.host.deliver('join', id); });
@@ -81,6 +92,7 @@ export class LoopbackHub {
       onPeerJoin(fn) { em.on('join', fn); },
       onPeerLeave(fn) { em.on('leave', fn); },
       onDown(fn) { em.on('down', fn); },
+      onStatus(fn) { em.on('status', fn); },
       close() {
         if (!open) return;
         open = false;
@@ -119,6 +131,7 @@ export function makeBridgeTransport() {
     onPeerJoin(fn) { em.on('join', fn); },
     onPeerLeave(fn) { em.on('leave', fn); },
     onDown(fn) { em.on('down', fn); },
+    onStatus(fn) { em.on('status', fn); },
     close() { bridgeTransports.delete(tid); call('close', {}); },
   };
 }

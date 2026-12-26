@@ -34,6 +34,12 @@ Good to know:
   host can tap **Let a bot play for NAME**; the seat goes back to the player
   when they return. The host can also do this from **Menu**, which shows who
   is connected.
+- If a player taps **Leave game** during a match, a bot plays their seat for
+  the rest of it (Menu shows "Left, bot is playing").
+- If the host's device loses the internet, the host sees "No connection:
+  others can't rejoin. Retrying…". The players who are already in keep
+  playing; new players and anyone who dropped can get back in, with the same
+  code, once the connection returns. It retries by itself, with pauses.
 - Nobody can see anyone else's hand or any face-down card: each device is
   only ever sent what that player is allowed to see, and the host checks
   every move.
@@ -76,8 +82,12 @@ npm run serve     # python3 -m http.server
 
 `npm run e2e` looks for Playwright in `PLAYWRIGHT_DIR` (a `node_modules`
 folder). `SWEEP_PORT` picks the port for the test server. The real-PeerJS
-test needs the internet and skips itself, saying so, if the broker cannot be
-reached.
+tests need the internet and skip themselves, saying so, if the broker cannot
+be reached. One of them closes the host's connection to the real broker in
+the middle of a game and checks that the host retries only a few times, shows
+the warning, the guest keeps playing, and the room is found again under the
+same code afterwards. `tests/peer.test.mjs` checks the same with a stand-in
+for PeerJS, with no internet needed.
 
 The code is plain ES modules in `js/`: a pure rules engine, bots that only
 see a player's view, a swappable network transport, and a PWA shell. See

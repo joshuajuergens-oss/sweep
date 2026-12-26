@@ -73,10 +73,11 @@ export function toast() { const e = $('toast'); e.classList.add('show'); setTime
 // ---- the table ----
 // view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
 //   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line),
-//   solo: the notice replaces the rule line even on your own turn}
+//   solo: the notice replaces the rule line even on your own turn,
+//   locked: a bot is playing this seat for now, so the buttons are off}
 export function renderTable(view, ui) {
   const me = view.players[view.seat], pile = view.pile, t = topRank(pile), rl = runLength(pile);
-  const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy;
+  const playing = view.phase === 'play', myTurn = playing && view.turn === view.seat, canAct = myTurn && !ui.busy && !ui.locked;
   const follow = view.follow && view.follow.seat === view.seat ? view.follow : null;
   const legal = r => isLegal(pile, r), sel = ui.sel, h = canAct ? ui.hint : null;
   const tags = ui.seatTags || {};
@@ -84,7 +85,7 @@ export function renderTable(view, ui) {
   $('rd').textContent = ui.roundLabel || `Round ${view.round} of ${view.rounds}`;
   $('opp').innerHTML = otherSeats(view).map(i => {
     const p = view.players[i], tag = tags[i], left = cardsLeft(p);
-    return `<div class="seat${view.turn === i && playing ? ' on' : ''}${tag && tag.off ? ' off' : ''}" data-seat="${i}"><div class="nm"><span>${esc(p.name)}${tag ? `<i class="tg${tag.off ? ' off' : ''}">${esc(tag.text)}</i>` : ''}</span><span class="sc">${p.score}</span></div>
+    return `<div class="seat${view.turn === i && playing ? ' on' : ''}${tag && tag.off ? ' off' : ''}" data-seat="${i}"><div class="nm"><span class="who"><span class="nmt">${esc(p.name)}</span>${tag ? `<i class="tg${tag.off ? ' off' : ''}">${esc(tag.text)}</i>` : ''}</span><span class="sc">${p.score}</span></div>
     <div class="ct">${p.handCount} in hand · ${left} left</div>
     <div class="ups">${p.up.map((u, k) => (u ? `<div class="mini${isRed(u.s) ? ' red' : ''}">${rankName(u.r)}</div>` : p.down[k] ? '<div class="mini back"></div>' : '<div class="mini gone"></div>')).join('')}<span class="lft">${left} left</span></div></div>`;
   }).join('');
@@ -114,7 +115,7 @@ export function renderTable(view, ui) {
   $('stacks').innerHTML = me.up.map((u, i) => {
     const d = me.down[i];
     if (!u && !d) return '<div class="slot empty"></div>';
-    const canFlip = myTurn && !u && d;
+    const canFlip = myTurn && !ui.locked && !u && d;
     const back = d ? `<div class="card back${canFlip ? ' glow' : ''}${h && h.type === 'flip' && canFlip ? ' hint' : ''}" data-down="${i}" role="button" aria-label="Flip face-down card"></div>` : '';
     const upc = u ? cardHTML(u, `up${sel && sel.r === u.r ? ' sel' : ''}${hintRank === u.r ? ' hint' : ''}`, `data-r="${u.r}" role="button"`) : '';
     return `<div class="slot">${back}${upc}</div>`;
@@ -131,13 +132,13 @@ export function renderTable(view, ui) {
   const play = $('play');
   play.disabled = !canAct || !sel;
   play.classList.toggle('pk', !!(sel && sel.pick));
-  play.textContent = !myTurn ? 'Waiting…' : ui.busy ? 'Sending…' : sel ? (sel.pick ? `Put ${rankName(sel.r)} down, pick up ${pile.length + 1}` : `Play ${manyText(sel.k, sel.r)}`) : 'Tap a card';
+  play.textContent = !myTurn ? 'Waiting…' : ui.locked ? 'A bot is playing' : ui.busy ? 'Sending…' : sel ? (sel.pick ? `Put ${rankName(sel.r)} down, pick up ${pile.length + 1}` : `Play ${manyText(sel.k, sel.r)}`) : 'Tap a card';
   $('minus').style.display = $('plus').style.display = sel && !sel.pick && tot > 1 ? '' : 'none';
   $('minus').disabled = !sel || sel.k <= 1;
   $('plus').disabled = !sel || sel.k >= tot;
   $('hint').disabled = !canAct;
   $('hint').textContent = follow ? 'Done' : 'Hint';
-  if (follow && sel && myTurn && !ui.busy) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
+  if (follow && sel && canAct) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
 }
 
 // ---- pieces of the pop-up screens ----
