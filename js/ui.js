@@ -155,6 +155,17 @@ export function renderTable(view, ui) {
   if (follow && sel && canAct) play.textContent = `Also play ${manyText(sel.k, follow.r)}`;
 }
 
+// ---- table designs ----
+export const THEMES = [['classic', 'Classic'], ['space', 'Space'], ['west', 'Wild West'], ['golf', 'Golf']];
+const THEME_COLOR = { classic: '#083a26', space: '#0a0d24', west: '#5e3a1e', golf: '#368c41' };
+export function applyTheme(theme) {
+  const t = THEME_COLOR[theme] ? theme : 'classic', root = document.documentElement;
+  for (const [k] of THEMES) root.classList.toggle('th-' + k, k === t && k !== 'classic');
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', THEME_COLOR[t]);
+}
+export const themeSegHTML = cur => `<label>Table design</label>${segHTML('theme', THEMES, THEME_COLOR[cur] ? cur : 'classic', 'wrap')}`;
+
 // ---- pieces of the pop-up screens ----
 export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 // Your place by total score (ties share a place) and whether someone else has the same total.

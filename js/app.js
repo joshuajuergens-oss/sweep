@@ -6,11 +6,11 @@
 import { createMatch, topRank, isLegal, capFor, poolOf, cardsLeft, followMax } from './engine.js';
 import { chooseAction, pickBotNames } from './bots.js';
 import { Table } from './table.js';
-import { $, esc, renderTable, runFx, toast, whoName, scoreTableHTML, leftHTML, placeOf, ordinal, RULES_HTML, segHTML, pileHTML, historyHTML, showBox, hideBox } from './ui.js';
+import { $, esc, renderTable, runFx, toast, whoName, scoreTableHTML, leftHTML, placeOf, ordinal, RULES_HTML, segHTML, pileHTML, historyHTML, showBox, hideBox, applyTheme, themeSegHTML } from './ui.js';
 
 export function startApp({ storage, online = null }) {
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const opts = { n: 4, level: 'expert', speed: 'normal', big: false, anim: !reduceMotion, name: '', mode: 'bots' };
+  const opts = { n: 4, level: 'expert', speed: 'normal', big: false, anim: !reduceMotion, name: '', mode: 'bots', theme: 'classic' };
   const ui = { sel: null, hintOn: false, hint: null, busy: false, seenSeq: null, seenId: null, overlay: null, autoKey: null, joinCode: '', botDelay: null, histFrom: 'setup' };
   let session = null, busyTimer = null;
   const newId = () => 'm' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
@@ -214,7 +214,7 @@ export function startApp({ storage, online = null }) {
     const sizes = [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8'], [10, '10']];
     const skill = `<label>Bot skill</label>${segHTML('level', [['easy', 'Easy'], ['normal', 'Normal'], ['sharp', 'Sharp'], ['expert', 'Expert']], opts.level)}
   <label>Bot speed</label>${segHTML('speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], opts.speed)}`;
-    const look = `<label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
+    const look = `${themeSegHTML(opts.theme)}<label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
   <label>Card animations</label>${segHTML('anim', [['true', 'On'], ['false', 'Off']], opts.anim)}`;
     const body = mode === 'host' ? `<label>Seats (people + bots)</label>${segHTML('n', sizes, opts.n)}${skill}${look}<button class="big" id="hostgo">Create online game</button>`
       : mode === 'join' ? `<label for="joincode">Game code</label><input id="joincode" class="txt codein" maxlength="4" placeholder="ABCD" value="${esc(ui.joinCode)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">${look}<button class="big" id="joingo">Join game</button>`
@@ -286,7 +286,7 @@ export function startApp({ storage, online = null }) {
     if (sg && b.dataset.v !== undefined) {
       const k = sg.dataset.seg;
       opts[k] = k === 'n' ? +b.dataset.v : (k === 'big' || k === 'anim') ? b.dataset.v === 'true' : b.dataset.v;
-      applyBig(); saveOpts();
+      applyBig(); applyTheme(opts.theme); saveOpts();
       if (k === 'mode') return showSetup();
       sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       if (k === 'big' && session && session.view()) refresh();
@@ -340,7 +340,7 @@ export function startApp({ storage, online = null }) {
     Object.assign(opts, storage.loadOpts());
     if (d && d.opts) Object.assign(opts, d.opts);
     if (!online) opts.mode = 'bots';
-    applyBig();
+    applyBig(); applyTheme(opts.theme);
     if (online) {
       let room = '';
       try { room = online.cleanCode(new URL(location.href).searchParams.get('room')); } catch (e) { /* no link */ }

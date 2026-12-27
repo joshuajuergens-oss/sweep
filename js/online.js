@@ -5,7 +5,7 @@ import { HostRoom } from './net/host.js';
 import { GuestClient } from './net/guest.js';
 import { makePeerTransport } from './net/peer.js';
 import { hasBridge, makeBridgeTransport, cleanRoomCode } from './net/transport.js';
-import { esc, segHTML, RULES_HTML } from './ui.js';
+import { esc, segHTML, themeSegHTML, RULES_HTML } from './ui.js';
 
 const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', sharp: 'Sharp', expert: 'Expert' };
 
@@ -130,7 +130,7 @@ export function createOnline({ storage }) {
     return `<h2>Game <span class="code">${esc(info.code)}</span></h2><div id="live">${liveHTML('room', info, view)}</div>
     ${info.isHost ? shareRow(info) : ''}
     <button class="big" id="resume">Back to game</button>
-    <label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
+    ${themeSegHTML(opts.theme)}<label>Number size</label>${segHTML('big', [['false', 'Normal'], ['true', 'Large']], opts.big)}
     <label>Card animations</label>${segHTML('anim', [['true', 'On'], ['false', 'Off']], opts.anim)}
     <button class="ghost" id="hist">Past matches</button>
     <button class="ghost" id="leave">${info.isHost ? 'Close game for everyone' : 'Leave game'}</button>${RULES_HTML}`;
