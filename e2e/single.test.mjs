@@ -152,8 +152,9 @@ for (const dev of deviceList(pw)) {
       let i = 0;
       while (window.__test.S().phase !== 'matchEnd' && i++ < 40000) { if (window.__test.S().phase === 'roundEnd') window.__test.next(); else window.__test.step(); }
     });
-    await waitFor(async () => /Final scores/.test(await overlayText(page)), 'match-end screen');
-    assert.match(await overlayText(page), /(You win the match!| wins)/);
+    await waitFor(async () => /Play again\?/.test(await overlayText(page)), 'match-end screen');
+    assert.match(await overlayText(page), /You (finished|tied for) \d+(st|nd|rd|th)/);
+    assert.match(await overlayText(page), /Play again\?/);
     const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('sweep-game-v1-hist')));
     assert.equal(hist.length, 1);
     assert.equal(hist[0].player, 'Tester'); assert.equal(hist[0].bots, 4); assert.equal(hist[0].level, 'expert'); assert.equal(hist[0].rounds, 10);

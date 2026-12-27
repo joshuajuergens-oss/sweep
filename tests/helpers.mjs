@@ -11,7 +11,8 @@ export function assertViewShape(view, seat, n) {
   assert.equal(view.seat, seat);
   assert.equal(view.players.length, n);
   view.players.forEach((p, i) => {
-    assert.deepEqual(Object.keys(p).sort(), i === seat ? [...PLAYER_KEYS, 'hand'].sort() : PLAYER_KEYS, `player ${i} fields`);
+    const own = view.phase === 'play' ? ['hand'] : ['hand', 'downShown']; // after a round you see your own face-down cards
+    assert.deepEqual(Object.keys(p).sort(), i === seat ? [...PLAYER_KEYS, ...own].sort() : PLAYER_KEYS, `player ${i} fields`);
     for (const d of p.down) assert.equal(typeof d, 'boolean', 'face-down cards are only ever true/false');
     assert.equal(typeof p.handCount, 'number');
   });
@@ -19,7 +20,8 @@ export function assertViewShape(view, seat, n) {
   // every card object anywhere in the view sits in a place that is public (or is your own hand)
   const walk = (x, path) => {
     if (isCard(x)) {
-      const okPlace = /^pile\.\d+$/.test(path) || /^last\.cards\.\d+$/.test(path) || /^players\.\d+\.up\.\d+$/.test(path) || new RegExp(`^players\\.${seat}\\.hand\\.\\d+$`).test(path);
+      const okPlace = /^pile\.\d+$/.test(path) || /^last\.cards\.\d+$/.test(path) || /^players\.\d+\.up\.\d+$/.test(path) || new RegExp(`^players\\.${seat}\\.hand\\.\\d+$`).test(path) ||
+        (view.phase !== 'play' && new RegExp(`^players\\.${seat}\\.downShown\\.\\d+$`).test(path));
       assert.ok(okPlace, 'card found at a non-public place: ' + path);
       return;
     }
@@ -36,7 +38,8 @@ export function scrambleHidden(state, seat) {
   const other = c => ({ r: (c.r % 13) + 1, s: (c.s + 1) % 4 });
   s.players.forEach((p, i) => {
     if (i !== seat) p.hand = p.hand.map(other);
-    p.down = p.down.map(c => (c ? other(c) : null)); // nobody may see face-down cards, not even their owner
+    // nobody may see face-down cards, not even their owner, until the round is over (then the owner sees theirs)
+    if (i !== seat || s.phase === 'play') p.down = p.down.map(c => (c ? other(c) : null));
   });
   s.rng = (s.rng ^ 0x5bd1e995) | 0;
   if (s.follow) { s.follow.prev = 99; s.follow.run = 99; }

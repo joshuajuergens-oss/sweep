@@ -78,3 +78,19 @@ test('a view is a copy: changing it cannot change the game', () => {
   v.players[0].hand.pop(); v.players[1].up[0] = null; v.pile.push({ r: 5, s: 0 }); v.gone[3] = 9; v.log.length = 0;
   assert.equal(JSON.stringify(state), before);
 });
+
+test('after a round you see your own leftover face-down cards (and still nobody else\'s)', () => {
+  const state = createMatch({ players: [{ name: 'A' }, { name: 'B', bot: true }, { name: 'C', bot: true }], seed: 7 });
+  for (let i = 0; i < 5000 && state.phase === 'play'; i++) {
+    const v = viewFor(state, state.turn);
+    assert.equal(v.players[state.turn].downShown, undefined, 'hidden while the round is on');
+    assert.equal(applyAction(state, state.turn, chooseAction(v, 'sharp', { rng: makeRng(i) })).ok, true);
+  }
+  assert.notEqual(state.phase, 'play');
+  const loser = (state.winner + 1) % state.n, v = viewFor(state, loser);
+  assert.deepEqual(v.players[loser].downShown, state.players[loser].down.map(c => (c ? { r: c.r, s: c.s } : null)));
+  for (let i = 0; i < state.n; i++) if (i !== loser) assert.equal(v.players[i].downShown, undefined);
+  checkAllSeats(state);
+  nextRound(state);
+  assert.equal(viewFor(state, loser).players[loser].downShown, undefined, 'hidden again in the next round');
+});

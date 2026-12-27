@@ -1,7 +1,7 @@
 // Drawing. Everything here renders from a player VIEW (never the full game
 // state) into the page, so the same screen works for single-player, the
 // online host and online guests. No game rules are decided here.
-import { rankName, topRank, runLength, isLegal, capFor, poolOf, openDowns, cardsLeft } from './engine.js';
+import { rankName, points, topRank, runLength, isLegal, capFor, poolOf, openDowns, cardsLeft } from './engine.js';
 
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -71,6 +71,19 @@ export function runFx(view, f) {
 export function toast() { const e = $('toast'); e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 700); }
 
 // ---- the table ----
+// The row of other players scrolls sideways on a phone: keep the one whose turn it is in sight.
+function followTurn(view, playing) {
+  const opp = $('opp');
+  if (!opp || !playing || view.turn === view.seat || opp.scrollWidth <= opp.clientWidth + 1) return;
+  const el = opp.querySelector('.seat.on');
+  if (!el) return;
+  const o = opp.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (r.left >= o.left && r.right <= o.right) return; // already fully in view
+  const left = opp.scrollLeft + (r.left - o.left) - (o.width - r.width) / 2;
+  const smooth = !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (opp.scrollTo) opp.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' }); else opp.scrollLeft = Math.max(0, left);
+}
+
 // view: what this player sees. ui: {sel, hint (a bot action or null), busy (an action is on its way to the host),
 //   roundLabel, seatTags: {[seat]: {text, off}}, notice: html or '' (shown under the rule line),
 //   solo: the notice replaces the rule line even on your own turn,
@@ -89,6 +102,7 @@ export function renderTable(view, ui) {
     <div class="ct">${p.handCount} in hand · ${left} left</div>
     <div class="ups">${p.up.map((u, k) => (u ? `<div class="mini${isRed(u.s) ? ' red' : ''}">${rankName(u.r)}</div>` : p.down[k] ? '<div class="mini back"></div>' : '<div class="mini gone"></div>')).join('')}<span class="lft">${left} left</span></div></div>`;
   }).join('');
+  followTurn(view, playing);
 
   const under = pile.slice(-5, -1), tc = pile[pile.length - 1];
   $('pile').innerHTML = tc
@@ -142,6 +156,26 @@ export function renderTable(view, ui) {
 }
 
 // ---- pieces of the pop-up screens ----
+export const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// Your place by total score (ties share a place) and whether someone else has the same total.
+export function placeOf(view, seat = view.seat) {
+  const me = view.players[seat].score;
+  return { place: 1 + view.players.filter(p => p.score < me).length, tied: view.players.some((p, i) => i !== seat && p.score === me) };
+}
+// The cards you were left holding when the round ended, face-down ones included, with their points.
+export function leftHTML(view) {
+  const me = view.players[view.seat];
+  const shown = me.downShown || [];
+  const cards = [
+    ...me.hand.map(c => ({ c, how: '' })),
+    ...me.up.filter(Boolean).map(c => ({ c, how: 'face-up' })),
+    ...shown.filter(Boolean).map(c => ({ c, how: 'face-down' })),
+  ].sort((a, b) => points(b.c.r) - points(a.c.r) || b.c.r - a.c.r);
+  const total = cards.reduce((a, x) => a + points(x.c.r), 0);
+  if (!cards.length) return '<div class="leftbox"><b>You went out: 0 points this hand.</b></div>';
+  return `<div class="leftbox"><div class="lefthd"><b>Your cards left</b><span class="lefttot">${total} point${total === 1 ? '' : 's'}</span></div>
+  <div class="leftcards">${cards.map(x => `<div class="lc${x.how === 'face-down' ? ' wasdown' : ''}">${cardHTML(x.c, 'small')}<span class="lp">${points(x.c.r)}</span>${x.how === 'face-down' ? '<span class="lh">was down</span>' : ''}</div>`).join('')}</div></div>`;
+}
 export function scoreTableHTML(view, showLast) {
   const rows = view.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.score - b.p.score);
   return `<table><tr><th>Player</th>${showLast ? '<th class="n">This round</th>' : ''}<th class="n">Total</th></tr>${rows.map(({ p, i }) => `<tr class="${i === view.seat ? 'me' : ''}"><td>${esc(whoName(view, i))}</td>${showLast ? `<td class="n">${p.last ?? ''}</td>` : ''}<td class="n">${p.score}</td></tr>`).join('')}</table>`;

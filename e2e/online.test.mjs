@@ -243,7 +243,7 @@ for (const setup of SETUPS) {
         if (i % 25 === 0) await new Promise(r => setTimeout(r, 0));
       }
     });
-    for (const p of pages()) await waitFor(async () => /Final scores/.test(await overlayText(p)), 'match end everywhere', 30000);
+    for (const p of pages()) await waitFor(async () => /Play again\?|Waiting for the host to start a new match/.test(await overlayText(p)), 'match end everywhere', 30000);
     for (const [p, who] of [[host, 'Hana'], [ann, 'Ann'], [bob, 'Bob']]) {
       const h = await p.evaluate(() => JSON.parse(localStorage.getItem('sweep-game-v1-hist') || '[]'));
       assert.equal(h.length, 1, who + ' has the match in Past matches');

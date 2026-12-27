@@ -228,7 +228,8 @@ export function reduce(state, seat, action) {
 
 // ---- what one player may see ----
 // Built by copying an explicit list of public fields. Never includes: other
-// hands, any face-down card (not even your own: they are blind), the deck, the RNG.
+// hands, any face-down card (not even your own while the round is on: they are blind;
+// after the round your own leftover face-down cards are shown as downShown), the deck, the RNG.
 const copyCard = c => (c ? { r: c.r, s: c.s } : null);
 export function viewFor(state, seat) {
   return {
@@ -245,7 +246,11 @@ export function viewFor(state, seat) {
         name: p.name, bot: p.bot, score: p.score, last: p.last,
         handCount: p.hand.length, up: p.up.map(copyCard), down: p.down.map(Boolean),
       };
-      if (i === seat) pub.hand = p.hand.map(copyCard);
+      if (i === seat) {
+        pub.hand = p.hand.map(copyCard);
+        // Once the round is over your face-down cards are counted, so you get to see what they were.
+        if (state.phase !== 'play') pub.downShown = p.down.map(copyCard);
+      }
       return pub;
     }),
   };

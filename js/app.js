@@ -6,7 +6,7 @@
 import { createMatch, topRank, isLegal, capFor, poolOf, cardsLeft, followMax } from './engine.js';
 import { chooseAction, pickBotNames } from './bots.js';
 import { Table } from './table.js';
-import { $, esc, renderTable, runFx, toast, whoName, scoreTableHTML, RULES_HTML, segHTML, pileHTML, historyHTML, showBox, hideBox } from './ui.js';
+import { $, esc, renderTable, runFx, toast, whoName, scoreTableHTML, leftHTML, placeOf, ordinal, RULES_HTML, segHTML, pileHTML, historyHTML, showBox, hideBox } from './ui.js';
 
 export function startApp({ storage, online = null }) {
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -177,14 +177,17 @@ export function startApp({ storage, online = null }) {
   function showAuto(key, view, info) {
     const kind = key.split(':')[0];
     if (kind === 'roundEnd') {
-      showBox(`<h2>${view.winner === view.seat ? 'You went out!' : esc(whoName(view, view.winner)) + ' went out'}</h2><p>Round ${view.round} of ${view.rounds} done.</p>${scoreTableHTML(view, true)}` +
+      showBox(`<h2>${view.winner === view.seat ? 'You went out!' : esc(whoName(view, view.winner)) + ' went out'}</h2><p>Round ${view.round} of ${view.rounds} done.</p>${leftHTML(view)}${scoreTableHTML(view, true)}` +
         (session.canDeal ? '<button class="big" id="nextr">Next round</button>' : '<p>Waiting for the host to start the next round…</p>'));
     } else if (kind === 'matchEnd') {
       const best = Math.min(...view.players.map(p => p.score)), won = view.players[view.seat].score === best;
       const first = view.players.findIndex(p => p.score === best);
-      showBox(`<h2>${won ? 'You win the match!' : esc(whoName(view, first)) + ' wins'}</h2><p>Final scores after ${view.rounds} rounds.</p>${scoreTableHTML(view, true)}` +
-        (!info ? '<button class="big" id="again">Play again</button><button class="ghost" id="opts">Change settings</button>'
-          : info.isHost ? '<button class="big" id="again">Play again</button><button class="ghost" id="leave">Close game</button>'
+      const { place, tied } = placeOf(view);
+      const head = place === 1 ? (tied ? 'You tied for 1st!' : 'You finished 1st!') : `You finished ${tied ? 'tied for ' : ''}${ordinal(place)}`;
+      showBox(`<h2>${head}</h2><p class="placesub">${won ? 'You win the match' : esc(whoName(view, first)) + ' wins'} · out of ${view.n} players, after ${view.rounds} rounds.</p>` +
+        `${leftHTML(view)}${scoreTableHTML(view, true)}` +
+        (!info ? '<p class="ask">Play again?</p><button class="big" id="again">Yes, play again</button><button class="ghost" id="opts">Change settings</button>'
+          : info.isHost ? '<p class="ask">Play again?</p><button class="big" id="again">Yes, play again</button><button class="ghost" id="leave">Close game</button>'
             : '<p>Waiting for the host to start a new match…</p><button class="ghost" id="leave">Leave game</button>'));
     } else {
       showBox(online.screenHTML(key, info));
@@ -257,7 +260,8 @@ export function startApp({ storage, online = null }) {
     if (!v || v.follow) return;
     const tot = poolOf(v.players[v.seat])[r];
     if (!tot) return;
-    ui.sel = ui.sel && ui.sel.r === r ? null : isLegal(v.pile, r) ? { r, k: capFor(v.pile, r, tot) } : { r, k: 1, pick: true };
+    // 10s start at one (they sweep anything, so you rarely want to spend them all); use + to add more
+    ui.sel = ui.sel && ui.sel.r === r ? null : isLegal(v.pile, r) ? { r, k: r === 10 ? 1 : capFor(v.pile, r, tot) } : { r, k: 1, pick: true };
     refresh();
   }
   function playSelected() {

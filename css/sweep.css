@@ -260,3 +260,20 @@ header .rd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #table.note #netbar button{height:38px}
 #table.note #netbar button{padding:0 8px}
 }
+
+/* end of a hand: the cards you were left with */
+.leftbox{background:#00000030;border-radius:14px;padding:10px 12px;margin:10px 0}
+.lefthd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.lefttot{color:var(--gold);font-weight:800;font-size:20px}
+.leftcards{display:flex;flex-wrap:wrap;gap:8px}
+.lc{display:flex;flex-direction:column;align-items:center;gap:2px}
+.lc .lp{font-weight:700;font-size:13px}
+.lc .lh{font-size:10px;color:var(--dim);line-height:1}
+.lc.wasdown .card{outline:2px dashed #ffffff70;outline-offset:2px}
+.ask{font-size:20px;font-weight:700;text-align:center;margin:14px 0 6px}
+.placesub{margin-top:0}
+.lg .lefttot{font-size:24px}.lg .lc .lp{font-size:16px}.lg .lc .lh{font-size:12px}
+#box .leftcards .card{width:38px;height:53px;border-radius:6px;box-shadow:0 1px 0 #0003}
+#box .leftcards .card .r{font-size:18px}#box .leftcards .card .s{font-size:13px}
+.lg #box .leftcards .card{width:48px;height:66px}.lg #box .leftcards .card .r{font-size:24px}.lg #box .leftcards .card .s{font-size:16px}
+#box .leftcards{gap:6px 6px}
